@@ -133,6 +133,36 @@ h2{font-size:15px;color:var(--muted);font-weight:600;margin:22px 4px 8px;text-tr
 .meal .mh .copy{color:var(--muted);font-size:13px;width:auto;height:auto;padding:6px 10px;border-radius:999px;background:var(--card2);margin-right:6px}
 .spin{color:var(--muted);font-size:14px;padding:12px 4px}
 .sub{color:var(--muted);font-size:14px;margin:-8px 0 12px}
+.chart{position:relative;margin-top:6px}
+.chart svg{width:100%;height:auto;display:block;touch-action:pan-y}
+.chart .cg{stroke:var(--line);stroke-width:1}
+.chart .ct{fill:var(--muted);font-size:11px}
+.chart .ct.today{fill:var(--text);font-weight:700}
+.chart .cx{stroke:var(--muted);stroke-width:1}
+.chart .tip{position:absolute;top:-4px;background:var(--card2);border:1px solid var(--line);border-radius:10px;padding:6px 10px;font-size:12px;pointer-events:auto;min-width:100px}
+.chart .tip b{display:block;font-size:14px}
+.chart .tip span{color:var(--muted)}
+.chart .tiplink{display:block;color:var(--accent);margin-top:2px}
+.chart-empty{color:var(--muted);font-size:14px;padding:28px 0;text-align:center}
+.legend{display:flex;gap:14px;font-size:12px;color:var(--muted);margin-top:4px}
+.legend i{display:inline-block;width:16px;height:0;border-top:2px solid var(--accent);vertical-align:middle;margin-right:5px}
+.legend i.dash{border-top:2px dashed var(--muted)}
+.stat{display:flex;gap:10px}
+.stat>div{flex:1;background:var(--card2);border-radius:14px;padding:12px}
+.stat b{display:block;font-size:22px}
+.stat span{font-size:12px;color:var(--muted)}
+.bigline{font-size:15px;margin:2px 0 10px}
+.bigline b{font-size:28px}
+.wbar{height:10px;background:var(--card2);border-radius:5px;overflow:hidden;margin:6px 0 10px}
+.wbar i{display:block;height:100%;background:var(--accent);border-radius:5px}
+.row{display:flex;justify-content:space-between;align-items:center;padding:11px 2px;border-top:1px solid var(--line);width:100%;text-align:left;font-size:15px}
+.row span{color:var(--muted);font-size:13px}
+.row.today{font-weight:700}
+.up{color:var(--over)} .down{color:var(--accent)}
+.switch{flex:none;width:50px;height:30px;border-radius:15px;background:var(--card2);border:1px solid var(--line);position:relative;transition:background .2s}
+.switch::after{content:'';position:absolute;top:2px;left:2px;width:24px;height:24px;border-radius:12px;background:#fff;transition:left .2s}
+.switch.on{background:var(--accent);border-color:var(--accent)}
+.switch.on::after{left:22px}
 .aiitem{padding:10px 0;border-bottom:1px solid var(--line)}
 .aiitem .top{display:flex;align-items:center;gap:8px}
 .aiitem .top .n{flex:1;font-size:15px}
@@ -160,7 +190,6 @@ textarea.ta{width:100%;font:inherit;font-size:16px;color:var(--text);background:
     <button class="nav" id="prevDay" aria-label="Forrige dag">‹</button>
     <div class="title">
       <b id="dayLabel">I dag</b>
-      <button class="daytype" id="dayType">Hviledag</button>
     </div>
     <button class="nav" id="nextDay" aria-label="Næste dag">›</button>
   </div>
@@ -179,14 +208,50 @@ textarea.ta{width:100%;font:inherit;font-size:16px;color:var(--text);background:
   <div id="meals"></div>
 </section>
 
+<!-- UGE -->
+<section id="v-week" class="view">
+  <div class="dayhead">
+    <button class="nav" id="prevWeek" aria-label="Forrige uge">‹</button>
+    <div class="title"><b id="weekLabel">Denne uge</b><div class="sub" id="weekDates" style="margin:2px 0 0"></div></div>
+    <button class="nav" id="nextWeek" aria-label="Næste uge">›</button>
+  </div>
+  <div class="card" id="weekSummary"></div>
+  <h2>Kalorier pr. dag</h2>
+  <div class="card"><div id="weekChart"></div>
+    <div class="legend"><span><i style="border-top-width:8px;width:10px;border-radius:2px"></i>Spist</span><span><i style="border-color:var(--text);opacity:.55"></i>Dagens mål</span></div></div>
+  <h2>Makroer – gennemsnit pr. dag</h2>
+  <div class="card" id="weekMacros"></div>
+  <h2>Dage</h2>
+  <div class="card" id="weekDays" style="padding-top:4px;padding-bottom:4px"></div>
+</section>
+
+<!-- PROFIL -->
+<section id="v-profile" class="view">
+  <h2 style="margin-top:8px">Krop</h2>
+  <div class="card">
+    <div class="stat" id="bodyStats"></div>
+    <button class="btn" id="addBody" style="margin-top:12px">＋ Registrér vægt og mål</button>
+  </div>
+  <div class="seg" id="rangeSeg" style="margin-top:16px">
+    <button data-r="30">1 md</button><button data-r="90" class="on">3 md</button><button data-r="182">6 md</button><button data-r="365">1 år</button><button data-r="0">Alt</button>
+  </div>
+  <h2>Vægt</h2>
+  <div class="card"><div id="chWeight"></div></div>
+  <h2>Kropsmål</h2>
+  <div class="card"><div class="chips" id="measSeg" style="margin-top:0"></div><div id="chMeas"></div></div>
+  <h2>Kalorier pr. dag</h2>
+  <div class="card"><div id="chKcal"></div><div class="legend"><span><i></i>Spist</span><span><i class="dash"></i>Mål</span></div></div>
+  <h2>Protein pr. dag</h2>
+  <div class="card"><div id="chProt"></div><div class="legend"><span><i style="border-color:var(--p)"></i>Protein</span><span><i class="dash"></i>Mål</span></div></div>
+  <h2>Historik – krop</h2>
+  <div class="card" id="bodyList" style="padding-top:4px;padding-bottom:4px"></div>
+</section>
+
 <!-- INDSTILLINGER -->
 <section id="v-settings" class="view">
   <h2>Mål</h2>
   <div class="card">
-    <div class="seg" id="goalSeg">
-      <button data-t="train" class="on">Træningsdag</button>
-      <button data-t="rest">Hviledag</button>
-    </div>
+    <p>Dit daglige mål – det samme hver dag.</p>
     <div class="grid4">
       <div><label>Kcal</label><input id="g_kcal" inputmode="numeric"></div>
       <div><label>Protein</label><input id="g_p" inputmode="decimal"></div>
@@ -197,10 +262,11 @@ textarea.ta{width:100%;font:inherit;font-size:16px;color:var(--text);background:
     <button class="btn" id="saveGoals">Gem mål</button>
   </div>
 
-  <h2>Træningsdage som standard</h2>
+  <h2>Ugebudget</h2>
   <div class="card">
-    <p>Disse ugedage starter som træningsdag. Du kan altid skifte en enkelt dag ved at trykke på mærket under datoen.</p>
-    <div class="wdays" id="wdays"></div>
+    <button class="row" id="adaptToggle" style="border:0;padding:0">
+      <div style="padding-right:12px">Juster dagens mål efter resten af ugen<div class="hint" style="margin:4px 0 0">Spiser du over eller under, flyttes forskellen til ugens resterende dage. Protein holdes fast – kun kulhydrat og fedt justeres. Maks. ±25 % pr. dag.</div></div>
+      <span class="switch" id="adaptSwitch"></span></button>
   </div>
 
   <h2>AI (Gemini)</h2>
@@ -227,6 +293,10 @@ textarea.ta{width:100%;font:inherit;font-size:16px;color:var(--text);background:
 <nav class="tabbar">
   <button data-v="diary" class="active">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 5h16M4 12h16M4 19h10"/></svg>Dagbog</button>
+  <button data-v="week">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 20V12M12 20V5M19 20v-9"/></svg>Uge</button>
+  <button data-v="profile">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg>Profil</button>
   <button data-v="settings">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/></svg>Indstillinger</button>
 </nav>
@@ -240,10 +310,11 @@ textarea.ta{width:100%;font:inherit;font-size:16px;color:var(--text);background:
 
 <div class="toast" id="toast"></div>
 
-<script src="barcode.js"></script>
-<script src="ai.js"></script>
+<script src="barcode.js?v=1.8"></script>
+<script src="ai.js?v=1.8"></script>
+<script src="charts.js?v=1.8"></script>
 <script>
-const VERSION = '1.6';
+const VERSION = '1.10';
 const MEALS = [
   {id:'breakfast', name:'Morgenmad'},
   {id:'lunch',     name:'Frokost'},
@@ -255,13 +326,13 @@ const DEFAULT_GOALS = {
   train:{kcal:2600,p:160,c:300,f:80},
   rest: {kcal:2300,p:160,c:230,f:75},
 };
-const STORES = ['entries','days','settings','foods'];
+const STORES = ['entries','days','settings','foods','body'];
 
 /* ---------- database (IndexedDB) ---------- */
 let db;
 function openDB(){
   return new Promise((res,rej)=>{
-    const r = indexedDB.open('kost-traening',2);
+    const r = indexedDB.open('kost-traening',3);
     r.onupgradeneeded = ()=>{
       const d = r.result;
       if(!d.objectStoreNames.contains('entries')){
@@ -270,6 +341,7 @@ function openDB(){
       if(!d.objectStoreNames.contains('days')) d.createObjectStore('days',{keyPath:'date'});
       if(!d.objectStoreNames.contains('settings')) d.createObjectStore('settings',{keyPath:'key'});
       if(!d.objectStoreNames.contains('foods')) d.createObjectStore('foods',{keyPath:'id'});
+      if(!d.objectStoreNames.contains('body')) d.createObjectStore('body',{keyPath:'date'});
     };
     r.onsuccess = ()=>res(r.result);
     r.onerror = ()=>rej(r.error);
@@ -283,6 +355,7 @@ const DB = {
   put:(s,v)=>req(store(s,'readwrite').put(v)),
   del:(s,k)=>req(store(s,'readwrite').delete(k)),
   byDate:(d)=>req(store('entries').index('date').getAll(d)),
+  range:(a,b)=>req(store('entries').index('date').getAll(IDBKeyRange.bound(a,b))),
   async setting(k,def){const r=await DB.get('settings',k);return r?r.value:def;},
   setSetting:(k,v)=>DB.put('settings',{key:k,value:v}),
 };
@@ -305,9 +378,10 @@ const forGrams = (food,g)=>{const k=(g||0)/100,x=food.per100;return {kcal:x.kcal
 const norm = s=>String(s||'').toLowerCase();
 
 /* ---------- tilstand ---------- */
-const state = {date: iso(new Date()), goals: DEFAULT_GOALS, trainDays:[0,2,4], goalTab:'train', frida:null};
+const state = {date: iso(new Date()), goals: DEFAULT_GOALS, trainDays:[], goalTab:'rest', frida:null};
 
 async function dayType(date){
+  return 'rest'; // samme mål hver dag
   const d = await DB.get('days',date);
   if(d) return d.type;
   const wd = (fromIso(date).getDay()+6)%7;
@@ -405,6 +479,32 @@ function foodRow(f){
     <span class="src">${SRC[f.source]||''}</span></button>`;
 }
 
+/* ---------- justeret dagsmål (ugebudget) ---------- */
+function weekStartOf(date){ const d=fromIso(date); d.setDate(d.getDate()-((d.getDay()+6)%7)); return iso(d); }
+async function goalForDay(date){
+  const type = await dayType(date);
+  const base = state.goals[type];
+  if(!state.adaptive) return {goal:base, base, type, adjusted:false};
+  const ws = weekStartOf(date), dates=[...Array(7)].map((_,i)=>addDays(ws,i));
+  const past = dates.filter(d=>d<date), rest = dates.filter(d=>d>=date);
+  const goals = await goalsFor(dates);
+  const tot = past.length? await dailyTotals(past[0], past[past.length-1]) : {};
+  const goalW = dates.reduce((a,d)=>a+goals[d].kcal,0);
+  const eatenBefore = past.reduce((a,d)=>a+(tot[d]?tot[d].kcal:goals[d].kcal),0);
+  const goalRest = rest.reduce((a,d)=>a+goals[d].kcal,0);
+  // Fordel det resterende budget forholdsmæssigt, så træningsdage stadig får mest
+  let kcal = goalRest>0 ? base.kcal*(goalW-eatenBefore)/goalRest : base.kcal;
+  const lo=base.kcal*0.75, hi=base.kcal*1.25, clamped = kcal<lo||kcal>hi;
+  kcal = Math.min(hi, Math.max(lo, kcal));
+  const delta = kcal-base.kcal;
+  if(Math.abs(delta)<1) return {goal:base, base, type, adjusted:false};
+  // Protein fast; forskellen fordeles på kulhydrat og fedt efter deres andel af kalorierne
+  const ck=base.c*4, fk=base.f*9, share = (ck+fk)>0 ? ck/(ck+fk) : 0.5;
+  let c = base.c + delta*share/4, f = base.f + delta*(1-share)/9;
+  c=Math.max(0,c); f=Math.max(0,f);
+  return {goal:{kcal, p:base.p, c, f}, base, type, adjusted:true, clamped};
+}
+
 /* ---------- dagbog ---------- */
 function dayLabel(date){
   const today = iso(new Date());
@@ -418,11 +518,8 @@ function dayLabel(date){
 async function renderDiary(){
   const date = state.date;
   const [entries,type,yest] = await Promise.all([DB.byDate(date),dayType(date),DB.byDate(addDays(date,-1))]);
-  const goal = state.goals[type];
+  const G = await goalForDay(date), goal = G.goal;
   $('#dayLabel').textContent = dayLabel(date);
-  const dt = $('#dayType');
-  dt.textContent = type==='train'?'Træningsdag':'Hviledag';
-  dt.classList.toggle('train',type==='train');
 
   const tot = entries.reduce((a,e)=>({kcal:a.kcal+(e.kcal||0),p:a.p+(e.p||0),c:a.c+(e.c||0),f:a.f+(e.f||0)}),{kcal:0,p:0,c:0,f:0});
   const left = goal.kcal - tot.kcal;
@@ -432,7 +529,8 @@ async function renderDiary(){
   const arc = $('#ringArc');
   arc.style.strokeDashoffset = 351.86*(1-frac);
   arc.style.stroke = left<0?'var(--over)':'var(--accent)';
-  $('#kcalLine').textContent = `${r0(tot.kcal)} spist af ${r0(goal.kcal)} kcal`;
+  $('#kcalLine').innerHTML = `${r0(tot.kcal)} spist af ${fmtK(goal.kcal)} kcal`
+    + (G.adjusted? `<br><span style="font-size:12px">Justeret efter ugen (fast mål ${fmtK(G.base.kcal)}${G.clamped?', begrænset til ±25 %':''})</span>`:'');
 
   const bars = [['Protein','p','--p'],['Kulhydrat','c','--c'],['Fedt','f','--f']];
   $('#macroBars').innerHTML = bars.map(([n,k,col])=>{
@@ -906,11 +1004,138 @@ function fillFoodFields(v){
   $('#n_kcal').dispatchEvent(new Event('input'));
 }
 
+/* ---------- fælles: dagstotaler og mål ---------- */
+async function dailyTotals(from,to){
+  const list = await DB.range(from,to), map={};
+  for(const e of list){ const t=map[e.date]||(map[e.date]={kcal:0,p:0,c:0,f:0,n:0}); t.kcal+=e.kcal||0; t.p+=e.p||0; t.c+=e.c||0; t.f+=e.f||0; t.n++; }
+  return map;
+}
+async function goalsFor(dates){
+  const days = {}; (await DB.all('days')).forEach(d=>days[d.date]=d.type);
+  const out={};
+  for(const dt of dates){
+    const type = 'rest'; // samme mål hver dag
+    out[dt]={type, ...state.goals[type]};
+  }
+  return out;
+}
+const dayMs = s=>fromIso(s).getTime();
+function isoWeek(d){ const t=new Date(Date.UTC(d.getFullYear(),d.getMonth(),d.getDate())); const n=(t.getUTCDay()+6)%7; t.setUTCDate(t.getUTCDate()-n+3);
+  const fy=new Date(Date.UTC(t.getUTCFullYear(),0,4)); return 1+Math.round(((t-fy)/864e5-3+((fy.getUTCDay()+6)%7))/7); }
+const fmtK = n=>r0(n).toLocaleString('da-DK');
+
+/* ---------- uge ---------- */
+state.weekStart = (()=>{ const d=new Date(); d.setDate(d.getDate()-((d.getDay()+6)%7)); return iso(d); })();
+async function renderWeek(){
+  const ws=state.weekStart, dates=[...Array(7)].map((_,i)=>addDays(ws,i)), today=iso(new Date());
+  const [tot,goals]=await Promise.all([dailyTotals(dates[0],dates[6]),goalsFor(dates)]);
+  const thisWeek = dates.includes(today);
+  $('#weekLabel').textContent = thisWeek?'Denne uge':`Uge ${isoWeek(fromIso(ws))}`;
+  $('#weekDates').textContent = `Uge ${isoWeek(fromIso(ws))} · ${fromIso(dates[0]).toLocaleDateString('da-DK',{day:'numeric',month:'short'})} – ${fromIso(dates[6]).toLocaleDateString('da-DK',{day:'numeric',month:'short'})}`;
+  const goalW = dates.reduce((a,d)=>a+goals[d].kcal,0);
+  const eaten = dates.reduce((a,d)=>a+(tot[d]?tot[d].kcal:0),0);
+  const logged = dates.filter(d=>tot[d]);
+  const left = goalW-eaten;
+  let perDay='';
+  if(thisWeek){
+    const rest = dates.filter(d=>d>=today);
+    // Dage uden registreringer tæller som "ramt mål", så en glemt dag ikke giver tusindvis af ekstra kcal
+    const past = dates.filter(d=>d<today), unlogged = past.filter(d=>!tot[d]).length;
+    const eatenBefore = past.reduce((a,d)=>a+(tot[d]?tot[d].kcal:goals[d].kcal),0);
+    const goalRest = rest.reduce((a,d)=>a+goals[d].kcal,0);
+    const budget = goalW-eatenBefore;
+    perDay = `<div class="hint" style="margin:0">Resten af ugen (${rest.length} ${rest.length===1?'dag':'dage'} inkl. i dag) kan du spise <b style="color:var(--text)">${fmtK(budget/rest.length)} kcal/dag</b> i gennemsnit${Math.abs(budget-goalRest)>50?` <span class="${budget<goalRest?'up':'down'}">(${budget<goalRest?'':'+'}${fmtK((budget-goalRest)/rest.length)} ift. dine dagsmål)</span>`:''}.${unlogged?` <span style="opacity:.8">${unlogged} ${unlogged===1?'dag':'dage'} uden registreringer tæller som ramt mål.</span>`:''}</div>`;
+  }
+  $('#weekSummary').innerHTML = `
+    <div class="bigline"><b>${fmtK(eaten)}</b> <span style="color:var(--muted)">af ${fmtK(goalW)} kcal</span></div>
+    <div class="wbar"><i style="width:${Math.min(100,eaten/goalW*100)}%;${eaten>goalW?'background:var(--over)':''}"></i></div>
+    <div class="stat" style="margin-bottom:10px">
+      <div><b class="${left<0?'up':''}">${fmtK(Math.abs(left))}</b><span>${left>=0?'kcal tilbage':'kcal over ugemålet'}</span></div>
+      <div><b>${logged.length?fmtK(logged.reduce((a,d)=>a+tot[d].kcal,0)/logged.length):'–'}</b><span>gns. pr. logget dag</span></div>
+    </div>${perDay}`;
+  const WDS=['Man','Tir','Ons','Tor','Fre','Lør','Søn'];
+  Charts.weekBars($('#weekChart'), dates.map((d,i)=>({label:WDS[i], value:tot[d]?tot[d].kcal:0, goal:goals[d].kcal, date:d, today:d===today, future:d>today,
+    full:fromIso(d).toLocaleDateString('da-DK',{weekday:'long',day:'numeric',month:'short'})})), b=>{ state.date=b.date; show('diary'); });
+  const avg=k=>logged.length? logged.reduce((a,d)=>a+tot[d][k],0)/logged.length : 0;
+  const gavg=k=>dates.reduce((a,d)=>a+goals[d][k],0)/7;
+  $('#weekMacros').innerHTML = [['Protein','p','--p'],['Kulhydrat','c','--c'],['Fedt','f','--f']].map(([n,k,col])=>{
+    const a=avg(k), g=gavg(k); return `<div class="macro" style="margin-bottom:10px"><div class="row" style="border:0;padding:0 0 5px"><b>${n}</b><span>${r0(a)} / ${r0(g)} g</span></div>
+      <div class="bar"><i style="width:${g?Math.min(100,a/g*100):0}%;background:var(${col})"></i></div></div>`; }).join('') + (logged.length?'':'<div class="hint">Ingen registreringer denne uge.</div>');
+  $('#weekDays').innerHTML = dates.map((d,i)=>{ const t=tot[d], g=goals[d];
+    return `<button class="row${d===today?' today':''}" data-day="${d}"><div>${WDS[i]} ${fromIso(d).getDate()}/${fromIso(d).getMonth()+1} </div>
+      <div>${t?`<span class="${t.kcal>g.kcal*1.03?'up':''}">${fmtK(t.kcal)}</span>`:'<span>–</span>'} <span>/ ${fmtK(g.kcal)}</span> ›</div></button>`; }).join('');
+}
+
+/* ---------- profil ---------- */
+const MEAS = [
+  {k:'weight',n:'Vægt',u:'kg',d:1},{k:'fat',n:'Fedtprocent',u:'%',d:1},{k:'waist',n:'Talje',u:'cm',d:1},{k:'chest',n:'Bryst',u:'cm',d:1},
+  {k:'hips',n:'Hofte',u:'cm',d:1},{k:'arm',n:'Arm',u:'cm',d:1},{k:'thigh',n:'Lår',u:'cm',d:1},{k:'neck',n:'Hals',u:'cm',d:1}];
+state.range = 90; state.meas = 'waist';
+async function renderProfile(){
+  const body = (await DB.all('body')).sort((a,b)=>a.date<b.date?-1:1);
+  const today=iso(new Date());
+  const from = state.range? addDays(today,-state.range+1) : (body[0]?body[0].date:addDays(today,-89));
+  document.querySelectorAll('#rangeSeg button').forEach(b=>b.classList.toggle('on',+b.dataset.r===state.range));
+  // nøgletal
+  const ws = body.filter(b=>b.weight);
+  const last = ws[ws.length-1];
+  const ref = last && [...ws].reverse().find(b=>b.date<=addDays(last.date,-28));
+  const avg7 = last? ws.filter(b=>b.date>addDays(last.date,-7)) : [];
+  const diff = last&&ref? last.weight-ref.weight : null;
+  $('#bodyStats').innerHTML = `
+    <div><b>${last?r1(last.weight).toLocaleString('da-DK'):'–'}</b><span>kg${last?' · '+fromIso(last.date).toLocaleDateString('da-DK',{day:'numeric',month:'short'}):''}</span></div>
+    <div><b>${avg7.length?r1(avg7.reduce((a,b)=>a+b.weight,0)/avg7.length).toLocaleString('da-DK'):'–'}</b><span>gns. 7 dage</span></div>
+    <div><b>${diff==null?'–':(diff>0?'+':'')+r1(diff).toLocaleString('da-DK')}</b><span>kg på ~4 uger</span></div>`;
+  const inR = body.filter(b=>b.date>=from);
+  Charts.line($('#chWeight'),{points:inR.filter(b=>b.weight).map(b=>({x:dayMs(b.date),y:b.weight})),unit:'kg',decimals:1,color:'#338ced',label:'Vægt',empty:'Registrér din vægt for at se grafen'});
+  // kropsmål
+  const avail = MEAS.filter(m=>m.k!=='weight');
+  $('#measSeg').innerHTML = avail.map(m=>`<button class="chip ${m.k===state.meas?'on':''}" data-meas="${m.k}">${m.n}</button>`).join('');
+  const mm = MEAS.find(m=>m.k===state.meas);
+  Charts.line($('#chMeas'),{points:inR.filter(b=>b[mm.k]!=null).map(b=>({x:dayMs(b.date),y:b[mm.k]})),unit:mm.u,decimals:1,color:'#338ced',label:mm.n,empty:`Ingen målinger af ${mm.n.toLowerCase()} i perioden`});
+  // kalorier/protein
+  const kFrom = state.range? from : await (async()=>{ const all=await DB.all('entries'); return all.reduce((a,e)=>e.date<a?e.date:a, today); })();
+  const tot = await dailyTotals(kFrom,today);
+  const dates = Object.keys(tot).sort();
+  const goals = await goalsFor(dates);
+  Charts.line($('#chKcal'),{points:dates.map(d=>({x:dayMs(d),y:tot[d].kcal})),goal:dates.map(d=>({x:dayMs(d),y:goals[d].kcal})),unit:'kcal',zeroBase:true,label:'Kalorier pr. dag',empty:'Ingen registreringer i perioden'});
+  Charts.line($('#chProt'),{points:dates.map(d=>({x:dayMs(d),y:tot[d].p})),goal:dates.map(d=>({x:dayMs(d),y:goals[d].p})),unit:'g',zeroBase:true,color:'var(--p)',label:'Protein pr. dag',empty:'Ingen registreringer i perioden'});
+  // historik
+  const rows = [...body].reverse();
+  $('#bodyList').innerHTML = rows.length? rows.slice(0,state.bodyAll?9999:15).map(b=>`<button class="row" data-body="${b.date}">
+      <div>${fromIso(b.date).toLocaleDateString('da-DK',{day:'numeric',month:'short',year:'numeric'})}</div>
+      <div><span>${MEAS.filter(m=>b[m.k]!=null).map(m=>`${m.n.slice(0,5)} ${r1(b[m.k]).toLocaleString('da-DK')}`).slice(0,3).join(' · ')}</span> ›</div></button>`).join('')
+    + (rows.length>15&&!state.bodyAll?'<button class="row" id="bodyAll" style="justify-content:center;color:var(--accent)">Vis alle</button>':'')
+    : '<div class="hint" style="padding:10px 0">Ingen målinger endnu.</div>';
+  const ba=$('#bodyAll'); if(ba) ba.onclick=()=>{ state.bodyAll=true; renderProfile(); };
+}
+async function openBody(date){
+  date = date||iso(new Date());
+  const cur = await DB.get('body',date) || {};
+  const prev = (await DB.all('body')).filter(b=>b.date<date).sort((a,b)=>a.date<b.date?1:-1)[0]||{};
+  $('#overlay').classList.add('open'); $('#sheet').classList.add('open');
+  body().innerHTML = `<h3>Vægt og kropsmål</h3>
+    <div class="field"><label>Dato</label><input type="date" id="b_date" value="${date}" max="${iso(new Date())}"></div>
+    <div class="grid4" style="grid-template-columns:1fr 1fr">${MEAS.map(m=>`<div><label>${m.n} (${m.u})</label>
+      <input id="b_${m.k}" inputmode="decimal" value="${cur[m.k]!=null?String(r1(cur[m.k])).replace('.',','):''}" placeholder="${prev[m.k]!=null?String(r1(prev[m.k])).replace('.',','):''}"></div>`).join('')}</div>
+    <div class="hint" style="margin-top:8px">Udfyld kun det, du har målt. Grå tal er din seneste måling.</div>
+    <button class="btn" id="b_save">Gem</button>
+    ${cur.date?'<button class="btn danger" id="b_del">Slet måling</button>':''}`;
+  $('#b_date').onchange=e=>{ if(e.target.value) openBody(e.target.value); };
+  $('#b_save').onclick=async()=>{
+    const d=$('#b_date').value||date, rec={date:d};
+    let any=false; for(const m of MEAS){ const v=num($('#b_'+m.k).value); if(v!=null&&v>0){ rec[m.k]=v; any=true; } }
+    if(!any){ toast('Udfyld mindst én værdi'); return; }
+    await DB.put('body',rec); closeSheet(); toast('Gemt'); renderProfile();
+  };
+  if($('#b_del')) $('#b_del').onclick=async()=>{ if(!confirm('Slet målingen fra denne dag?')) return; await DB.del('body',date); closeSheet(); toast('Slettet'); renderProfile(); };
+  setTimeout(()=>{ if(!cur.date) $('#b_weight').focus(); },260);
+}
+
 /* ---------- indstillinger ---------- */
 function fillGoalForm(){
   const g = state.goals[state.goalTab];
   $('#g_kcal').value=g.kcal; $('#g_p').value=g.p; $('#g_c').value=g.c; $('#g_f').value=g.f;
-  document.querySelectorAll('#goalSeg button').forEach(b=>b.classList.toggle('on',b.dataset.t===state.goalTab));
   goalHint();
 }
 function goalHint(){
@@ -923,15 +1148,16 @@ function goalHint(){
 async function saveGoals(){
   const g = {kcal:num($('#g_kcal').value),p:num($('#g_p').value),c:num($('#g_c').value),f:num($('#g_f').value)};
   if(Object.values(g).some(v=>v==null||v<0)){ toast('Udfyld alle fire felter'); return; }
-  state.goals = Object.assign({},state.goals,{[state.goalTab]:g});
+  state.goals = {train:g, rest:g};
   await DB.setSetting('goals',state.goals);
-  toast(`Mål for ${state.goalTab==='train'?'træningsdag':'hviledag'} gemt`);
+  toast('Mål gemt');
 }
 function renderWdays(){
   $('#wdays').innerHTML = WD.map((n,i)=>`<button data-wd="${i}" class="${state.trainDays.includes(i)?'on':''}">${n}</button>`).join('');
 }
 async function renderSettings(){
-  fillGoalForm(); renderWdays();
+  fillGoalForm();
+  $('#adaptSwitch').classList.toggle('on',!!state.adaptive);
   const k = await DB.setting('aiKey','');
   $('#aiKey').value = k;
   $('#aiStatus').textContent = k? ('Nøgle gemt' + ((await DB.setting('aiModel',null))?' · model: '+(await DB.setting('aiModel',null)):'')) : 'Ingen nøgle endnu';
@@ -978,19 +1204,27 @@ function show(v){
   document.querySelectorAll('.view').forEach(s=>s.classList.toggle('active',s.id==='v-'+v));
   document.querySelectorAll('.tabbar button').forEach(b=>b.classList.toggle('active',b.dataset.v===v));
   $('#fab').style.display = v==='diary'?'':'none';
-  if(v==='settings') renderSettings(); else renderDiary();
+  if(v==='settings') renderSettings(); else if(v==='week') renderWeek(); else if(v==='profile') renderProfile(); else renderDiary();
   window.scrollTo(0,0);
 }
 function shiftDay(n){ state.date=addDays(state.date,n); renderDiary(); }
 
 async function loadSettings(){
   const g = await DB.setting('goals',null);
-  state.goals = g?Object.assign({},DEFAULT_GOALS,g):DEFAULT_GOALS;
-  state.trainDays = await DB.setting('trainDays',[0,2,4]);
+  // Ét fælles mål: brug det mål du selv har sat (træningsdag-målet hvis det er ændret, ellers hviledag)
+  let one = DEFAULT_GOALS.rest;
+  if(g){ const same=(a,b)=>a&&b&&a.kcal===b.kcal&&a.p===b.p&&a.c===b.c&&a.f===b.f;
+    one = (g.train && !same(g.train,DEFAULT_GOALS.train)) ? g.train : (g.rest||g.train||one); }
+  state.goals = {train:one, rest:one};
+  state.trainDays = [];
+  state.adaptive = await DB.setting('adaptive',false);
 }
 
 /* ---------- start ---------- */
 async function init(){
+  if(!window.AI || !AI.estimateMeal || !window.Barcode || !Barcode.decodeFile){
+    setTimeout(()=>toast('Opdatering mangler – luk appen helt og åbn igen'),800);
+  }
   db = await openDB();
   await loadSettings();
   $('#ver').textContent = VERSION;
@@ -998,12 +1232,12 @@ async function init(){
   $('#prevDay').onclick=()=>shiftDay(-1);
   $('#nextDay').onclick=()=>shiftDay(1);
   $('#dayLabel').onclick=()=>{state.date=iso(new Date());renderDiary();};
-  $('#dayType').onclick=async()=>{
-    const t = await dayType(state.date);
-    await DB.put('days',{date:state.date,type:t==='train'?'rest':'train'});
-    renderDiary();
-  };
   $('#fab').onclick=()=>openSheet(null);
+  $('#prevWeek').onclick=()=>{ state.weekStart=addDays(state.weekStart,-7); renderWeek(); };
+  $('#nextWeek').onclick=()=>{ state.weekStart=addDays(state.weekStart,7); renderWeek(); };
+  $('#addBody').onclick=()=>openBody();
+  $('#adaptToggle').onclick=async()=>{ state.adaptive=!state.adaptive; await DB.setSetting('adaptive',state.adaptive);
+    $('#adaptSwitch').classList.toggle('on',state.adaptive); toast(state.adaptive?'Dagsmål justeres efter ugen':'Faste dagsmål'); };
   $('#overlay').onclick=closeSheet;
   document.addEventListener('click',async e=>{
     const cp=e.target.closest('[data-copy]'); if(cp){copyMeal(cp.dataset.copy);return;}
@@ -1012,9 +1246,12 @@ async function init(){
     const fd=e.target.closest('[data-food]'); if(fd){const f=sheet.results.find(x=>x.id===fd.dataset.food); if(f) pageAmount(f); return;}
     const m=e.target.closest('#mealSeg button'); if(m){sheet.meal=m.dataset.m;document.querySelectorAll('#mealSeg button').forEach(b=>b.classList.toggle('on',b===m));return;}
     const tab=e.target.closest('.tabbar button'); if(tab){show(tab.dataset.v);return;}
+    const dd=e.target.closest('[data-day]'); if(dd){state.date=dd.dataset.day;show('diary');return;}
+    const rg=e.target.closest('#rangeSeg button'); if(rg){state.range=+rg.dataset.r;renderProfile();return;}
+    const ms=e.target.closest('[data-meas]'); if(ms){state.meas=ms.dataset.meas;renderProfile();return;}
+    const bd=e.target.closest('[data-body]'); if(bd){openBody(bd.dataset.body);return;}
     const go=e.target.closest('[data-go]'); if(go){show(go.dataset.go);return;}
-    const gs=e.target.closest('#goalSeg button'); if(gs){state.goalTab=gs.dataset.t;fillGoalForm();return;}
-    const wd=e.target.closest('[data-wd]'); if(wd){
+    const wd=false; if(wd){
       const i=+wd.dataset.wd;
       state.trainDays = state.trainDays.includes(i)?state.trainDays.filter(x=>x!==i):[...state.trainDays,i].sort();
       await DB.setSetting('trainDays',state.trainDays); renderWdays(); return;
