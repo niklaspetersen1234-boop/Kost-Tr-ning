@@ -109,7 +109,7 @@ h2{font-size:15px;color:var(--muted);font-weight:600;margin:22px 4px 8px;text-tr
 .banner{background:#2a2414;color:#fcd34d;border-radius:14px;padding:12px 14px;margin-bottom:12px;font-size:14px;display:flex;justify-content:space-between;gap:10px;align-items:center}
 .banner button{color:#fcd34d;font-weight:700;white-space:nowrap}
 .toast{position:fixed;left:50%;top:calc(14px + var(--safe-t));transform:translate(-50%,-150%);background:var(--card2);
-  border:1px solid var(--line);padding:10px 16px;border-radius:999px;font-size:14px;z-index:40;transition:transform .25s}
+  border:1px solid var(--line);padding:10px 16px;border-radius:999px;font-size:14px;z-index:40;transition:transform .25s;pointer-events:none}
 .toast.show{transform:translate(-50%,0)}
 .small{font-size:12px;color:var(--muted);text-align:center;margin-top:20px}
 .empty{color:var(--muted);font-size:14px;padding:0 14px 12px}
@@ -137,6 +137,8 @@ h2{font-size:15px;color:var(--muted);font-weight:600;margin:22px 4px 8px;text-tr
 .scanbox video{width:100%;height:100%;object-fit:cover;display:block}
 .scanbox .guide{position:absolute;left:8%;right:8%;top:32%;bottom:32%;border:2px solid var(--accent);border-radius:12px;box-shadow:0 0 0 999px rgba(0,0,0,.35)}
 .scanbox .laser{position:absolute;left:10%;right:10%;top:50%;height:2px;background:#f87171;opacity:.8}
+.scanbox .torch{position:absolute;right:10px;bottom:10px;background:rgba(0,0,0,.55)}
+.scanbox .torch.on{color:#fbbf24;border-color:#fbbf24}
 .scanbox .msg{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;padding:20px;color:var(--muted);font-size:14px}
 </style>
 </head>
@@ -192,6 +194,14 @@ h2{font-size:15px;color:var(--muted);font-weight:600;margin:22px 4px 8px;text-tr
     <div class="wdays" id="wdays"></div>
   </div>
 
+  <h2>AI (Gemini)</h2>
+  <div class="card">
+    <p>Bruges til at aflæse næringsdeklarationer fra billeder. Hent en gratis nøgle på <b>aistudio.google.com</b> → “Get API key”, og indsæt den her. Nøglen gemmes kun på denne telefon.</p>
+    <input id="aiKey" type="password" placeholder="Indsæt API-nøgle" autocomplete="off" autocapitalize="off" spellcheck="false">
+    <button class="btn" id="aiSave" style="margin-top:10px">Gem og test nøgle</button>
+    <div class="hint" id="aiStatus" style="margin-top:8px"></div>
+  </div>
+
   <h2>Backup</h2>
   <div class="card">
     <p id="backupInfo">Dine data ligger kun på denne telefon. Gem en backup i Filer/iCloud Drive jævnligt.</p>
@@ -222,8 +232,9 @@ h2{font-size:15px;color:var(--muted);font-weight:600;margin:22px 4px 8px;text-tr
 <div class="toast" id="toast"></div>
 
 <script src="barcode.js"></script>
+<script src="ai.js"></script>
 <script>
-const VERSION = '1.2';
+const VERSION = '1.4';
 const MEALS = [
   {id:'breakfast', name:'Morgenmad'},
   {id:'lunch',     name:'Frokost'},
@@ -542,7 +553,9 @@ async function pageScan(){
   body().innerHTML = `<button class="back" id="back">‹ Tilbage</button>
     <h3>Scan stregkode</h3>
     <div class="scanbox"><video id="cam" playsinline muted></video><div class="guide"></div><div class="laser"></div>
-      <div class="msg" id="camMsg">Starter kamera…</div></div>
+      <div class="msg" id="camMsg">Starter kamera…</div>
+      <button class="chip torch" id="torch" hidden>🔦 Lys</button></div>
+    <div class="sub" id="scanHint" style="margin:-4px 4px 12px"></div>
     <div class="field"><label>Eller skriv stregkoden</label>
       <div class="quick"><input id="manualCode" inputmode="numeric" placeholder="fx 5701234567890" autocomplete="off">
       <button class="chip" id="manualGo">Søg</button></div></div>`;
@@ -552,8 +565,13 @@ async function pageScan(){
   $('#manualCode').addEventListener('keydown',e=>{ if(e.key==='Enter'){ e.preventDefault(); go(); }});
   try{
     stopScan();
-    scanStop = await Barcode.startScanner($('#cam'), code=>{ scanStop=null; lookupBarcode(code); });
-    const m=$('#camMsg'); if(m) m.remove();
+    const ctl = await Barcode.startScanner($('#cam'), code=>{ scanStop=null; lookupBarcode(code); }, (kind,c)=>{
+      const m=$('#camMsg'); if(m) m.remove();
+      const t=$('#torch'); if(t && c.torch){ t.hidden=false; t.onclick=async()=>{ const on=await c.toggleTorch(); t.classList.toggle('on',on); }; }
+      const h=$('#scanHint'); if(h) h.textContent = (c.zoomed?'Hold telefonen ca. 20–30 cm fra stregkoden.':'Hold telefonen ca. 15–20 cm fra stregkoden, så den er skarp.')
+        + (kind==='simple'?' (Simpel scanner – forbind til internettet én gang for den bedre scanner.)':'');
+    });
+    scanStop = ()=>ctl.stop();
   }catch(e){
     const m=$('#camMsg');
     if(m) m.textContent = e && e.name==='NotAllowedError'
@@ -570,7 +588,7 @@ async function lookupBarcode(code){
   try{ f = await lookupOFF(code); }catch(e){ failed=true; }
   if(f && f.per100){ return pageAmount(f); }
   if(f){ toast('Varen mangler næringsindhold – udfyld det'); return pageNewFood(null,f.name,code,f.brand); }
-  toast(failed?'Ingen forbindelse – opret varen selv':'Varen findes ikke – opret den');
+  toast(failed?'Ingen forbindelse – opret varen selv':'Ukendt vare – tag et billede af deklarationen');
   pageNewFood(null,'',code);
 }
 
@@ -687,6 +705,13 @@ function pageNewFood(food,prefill,barcode,brand){
   body().innerHTML = `
     <button class="back" id="back">‹ Tilbage</button>
     <h3>${f?'Rediger madvare':'Ny madvare'}</h3>
+    <div class="chips" style="margin-top:0">
+      <label class="chip" id="labelPhotoBtn">📷 Aflæs deklaration<input type="file" id="labelPhoto" accept="image/*" capture="environment" hidden></label>
+      <button class="chip" id="pasteBtn">📋 Indsæt tekst</button>
+    </div>
+    <div id="aiMsg" class="hint" style="margin:6px 4px 10px"></div>
+    <div class="field" id="pasteBox" hidden><label>Indsæt teksten fra næringsdeklarationen</label>
+      <textarea id="pasteTxt" rows="4" style="width:100%;font:inherit;font-size:16px;color:var(--text);background:var(--card2);border:1px solid var(--line);border-radius:12px;padding:12px" placeholder="Energi 1020 kJ / 245 kcal&#10;Fedt 12 g&#10;Kulhydrat 25 g&#10;Protein 8 g"></textarea></div>
     <div class="field"><label>Navn</label><input id="n_name" autocomplete="off" value="${esc(f?f.name:(prefill||''))}"></div>
     <div class="field"><label>Mærke (valgfrit)</label><input id="n_brand" autocomplete="off" value="${esc(f?(f.brand||''):(brand||''))}"></div>
     <div class="field"><label>Stregkode (valgfrit)</label><input id="n_bc" inputmode="numeric" autocomplete="off" value="${esc(f?(f.barcode||''):(barcode||''))}"></div>
@@ -708,6 +733,25 @@ function pageNewFood(food,prefill,barcode,brand){
     $('#nHint').textContent = num($('#n_kcal').value)==null && mk? `Kcal udregnes fra makroerne: ${r0(mk)} kcal.`:''; };
   ['#n_kcal','#n_p','#n_c','#n_f'].forEach(s=>$(s).addEventListener('input',hint));
   $('#back').onclick=()=> f? pageAmount(f) : pageSearch();
+  $('#labelPhoto').onchange=async ev=>{
+    const file=ev.target.files[0]; ev.target.value=''; if(!file) return;
+    const key=await DB.setting('aiKey','');
+    if(!key){ $('#aiMsg').innerHTML='Tilføj din gratis Gemini-nøgle under <b>Indstillinger → AI</b> for at aflæse billeder. Indtil da kan du bruge 📋 Indsæt tekst.'; return; }
+    $('#aiMsg').textContent='Aflæser deklarationen…';
+    try{
+      const v=await AI.readLabel(key,file,aiModel.get,aiModel.set);
+      fillFoodFields(v);
+      $('#aiMsg').textContent='✓ Udfyldt fra billedet – tjek tallene mod pakken, før du gemmer.';
+    }catch(e){ $('#aiMsg').textContent='✗ '+e.message; }
+  };
+  $('#pasteBtn').onclick=()=>{ $('#pasteBox').hidden=false; $('#pasteTxt').focus();
+    $('#aiMsg').textContent='Tip: Åbn kameraet, peg på deklarationen, tryk på tekst-ikonet (Live Text), markér tabellen, kopier og indsæt her.'; };
+  $('#pasteTxt').addEventListener('input',()=>{
+    const v=AI.parseLabelText($('#pasteTxt').value);
+    fillFoodFields({kcal:v.kcal,protein:v.protein,carbs:v.carbs,fat:v.fat});
+    const miss=['kcal','protein','carbs','fat'].filter(k=>v[k]==null).map(k=>({kcal:'kcal',protein:'protein',carbs:'kulhydrat',fat:'fedt'})[k]);
+    $('#aiMsg').textContent = miss.length? 'Mangler: '+miss.join(', ')+' – udfyld dem selv.' : '✓ Alle fire værdier fundet – tjek dem mod pakken.';
+  });
   $('#saveNew').onclick=async()=>{
     const name=$('#n_name').value.trim();
     const p=num($('#n_p').value)||0,c=num($('#n_c').value)||0,fa=num($('#n_f').value)||0;
@@ -736,6 +780,17 @@ async function deleteEntry(){
   closeSheet(); toast('Slettet'); renderDiary();
 }
 
+/* ---------- AI ---------- */
+const aiModel = { get:()=>DB.setting('aiModel',null), set:(m)=>DB.setSetting('aiModel',m) };
+function fillFoodFields(v){
+  const set=(id,val)=>{ if(val!=null && isFinite(val)) $(id).value = r1(val); };
+  set('#n_kcal',v.kcal); set('#n_p',v.protein); set('#n_c',v.carbs); set('#n_f',v.fat);
+  if(v.name && !$('#n_name').value) $('#n_name').value=v.name;
+  if(v.brand && !$('#n_brand').value) $('#n_brand').value=v.brand;
+  if(v.portion_g>0 && !num($('#n_pg').value)){ $('#n_pg').value=r1(v.portion_g); if(v.portion_name && !$('#n_pn').value) $('#n_pn').value=v.portion_name; }
+  $('#n_kcal').dispatchEvent(new Event('input'));
+}
+
 /* ---------- indstillinger ---------- */
 function fillGoalForm(){
   const g = state.goals[state.goalTab];
@@ -762,6 +817,9 @@ function renderWdays(){
 }
 async function renderSettings(){
   fillGoalForm(); renderWdays();
+  const k = await DB.setting('aiKey','');
+  $('#aiKey').value = k;
+  $('#aiStatus').textContent = k? ('Nøgle gemt' + ((await DB.setting('aiModel',null))?' · model: '+(await DB.setting('aiModel',null)):'')) : 'Ingen nøgle endnu';
   const last = await DB.setting('lastBackup',0);
   $('#backupInfo').textContent = last
     ? `Seneste backup: ${new Date(last).toLocaleString('da-DK',{dateStyle:'medium',timeStyle:'short'})}. Dine data ligger kun på denne telefon.`
@@ -849,6 +907,14 @@ async function init(){
   });
   ['#g_kcal','#g_p','#g_c','#g_f'].forEach(s=>$(s).addEventListener('input',goalHint));
   $('#saveGoals').onclick=saveGoals;
+  $('#aiSave').onclick=async()=>{
+    const k=$('#aiKey').value.trim();
+    await DB.setSetting('aiKey',k); await DB.setSetting('aiModel',null);
+    if(!k){ $('#aiStatus').textContent='Nøgle fjernet'; return; }
+    $('#aiStatus').textContent='Tester…';
+    try{ const m=await AI.testKey(k); await DB.setSetting('aiModel',m); $('#aiStatus').textContent='✓ Virker · model: '+m; }
+    catch(e){ $('#aiStatus').textContent='✗ '+e.message; }
+  };
   $('#exportBtn').onclick=exportData;
   $('#importBtn').onclick=()=>$('#importFile').click();
   $('#importFile').onchange=e=>{const f=e.target.files[0]; if(f) importData(f); e.target.value='';};
@@ -860,6 +926,7 @@ async function init(){
   }
   if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(()=>{});
   loadFrida();
+  setTimeout(()=>{ try{ Barcode.loadZXing(); }catch(e){} }, 1500);
   renderDiary();
 }
 init();

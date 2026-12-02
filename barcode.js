@@ -118,46 +118,92 @@
     return g;
   }
 
-  /* ---------- kamera-scanner ---------- */
-  async function startScanner(video, onCode){
-    const stream = await navigator.mediaDevices.getUserMedia({audio:false,
-      video:{facingMode:{ideal:'environment'}, width:{ideal:1280}, height:{ideal:720}}});
-    video.srcObject = stream; video.setAttribute('playsinline',''); video.muted=true;
-    await video.play();
-    let native=null;
+  /* ---------- ZXing (gennemprøvet scanner-bibliotek) hentes første gang, derefter fra cache ---------- */
+  const ZX_URL = 'https://fastly.jsdelivr.net/npm/barcode-detector@3/dist/iife/ponyfill.min.js';
+  let zxPromise = null;
+  function loadZXing(){
+    if(zxPromise) return zxPromise;
+    zxPromise = new Promise((res)=>{
+      if(global.BarcodeDetectionAPI) return res(global.BarcodeDetectionAPI.BarcodeDetector);
+      const sc=document.createElement('script'); sc.src=ZX_URL; sc.async=true;
+      sc.onload=()=>res(global.BarcodeDetectionAPI ? global.BarcodeDetectionAPI.BarcodeDetector : null);
+      sc.onerror=()=>{ zxPromise=null; res(null); };
+      document.head.appendChild(sc);
+      setTimeout(()=>res(null),15000);
+    });
+    return zxPromise;
+  }
+  async function makeDetector(){
+    const formats=['ean_13','ean_8','upc_a','upc_e'];
+    // 1) Telefonens egen (findes ikke i Safari i dag, men måske senere)
     if('BarcodeDetector' in global){
       try{ const f=await global.BarcodeDetector.getSupportedFormats();
-        if(f.includes('ean_13')) native=new global.BarcodeDetector({formats:['ean_13','ean_8','upc_a','upc_e']}); }catch(e){}
+        if(f.includes('ean_13')) return {kind:'native', det:new global.BarcodeDetector({formats})}; }catch(e){}
     }
+    // 2) ZXing
+    try{ const BD = await loadZXing(); if(BD) return {kind:'zxing', det:new BD({formats})}; }catch(e){}
+    // 3) Indbygget nød-dekoder
+    return {kind:'simple', det:null};
+  }
+
+  /* ---------- kamera-scanner ---------- */
+  async function startScanner(video, onCode, onInfo){
+    const stream = await navigator.mediaDevices.getUserMedia({audio:false,
+      video:{facingMode:{ideal:'environment'}, width:{ideal:1920}, height:{ideal:1080}}});
+    video.srcObject = stream; video.setAttribute('playsinline',''); video.muted=true;
+    await video.play();
+    const track = stream.getVideoTracks()[0];
+    const caps = (track.getCapabilities && track.getCapabilities()) || {};
+    // Lidt zoom lader dig holde telefonen længere væk, så kameraet kan fokusere
+    try{
+      const adv={};
+      if(caps.focusMode && caps.focusMode.includes('continuous')) adv.focusMode='continuous';
+      if(caps.zoom && caps.zoom.max>=1.8) adv.zoom=Math.min(2, caps.zoom.max);
+      if(Object.keys(adv).length) await track.applyConstraints({advanced:[adv]});
+    }catch(e){}
+    const ctl = {
+      torch: !!caps.torch, torchOn:false,
+      async toggleTorch(){ try{ this.torchOn=!this.torchOn; await track.applyConstraints({advanced:[{torch:this.torchOn}]}); }catch(e){} return this.torchOn; },
+      zoomed: !!(caps.zoom && caps.zoom.max>=1.8),
+      stop
+    };
+    const {kind, det} = await makeDetector();
+    if(onInfo) onInfo(kind, ctl);
     const canvas=document.createElement('canvas'), ctx=canvas.getContext('2d',{willReadFrequently:true});
-    let stopped=false, last=null, busy=false;
+    let stopped=false, last=null, lastCount=0;
     const tick=async()=>{
       if(stopped) return;
-      if(!busy && video.readyState>=2 && video.videoWidth){
-        busy=true;
+      if(video.readyState>=2 && video.videoWidth){
         try{
+          // Skær midterområdet ud (der hvor rammen er) – hurtigere og mere præcist
+          const vw=video.videoWidth, vh=video.videoHeight;
+          const sw=Math.round(vw*0.9), sh=Math.round(vh*0.5), sx=Math.round((vw-sw)/2), sy=Math.round((vh-sh)/2);
+          const scale=Math.min(1, 1280/sw);
+          canvas.width=Math.round(sw*scale); canvas.height=Math.round(sh*scale);
+          ctx.drawImage(video,sx,sy,sw,sh,0,0,canvas.width,canvas.height);
           let code=null;
-          if(native){ const r=await native.detect(video); if(r.length) code=r[0].rawValue; }
-          else {
-            const vw=video.videoWidth, vh=video.videoHeight;
-            const cw=Math.min(960,vw), ch=Math.round(cw*vh/vw);
-            canvas.width=cw; canvas.height=ch; ctx.drawImage(video,0,0,cw,ch);
-            const img=ctx.getImageData(0,0,cw,ch);
-            code=decodeGray(imageDataToGray(img),cw,ch);
+          if(det){
+            const r = await det.detect(canvas);
+            if(r && r.length) code=r[0].rawValue;
+          } else {
+            const img=ctx.getImageData(0,0,canvas.width,canvas.height);
+            code=decodeGray(imageDataToGray(img),canvas.width,canvas.height);
           }
+          if(stopped) return;
           if(code){
-            if(code.length===12) code='0'+code;            // UPC-A -> EAN-13
-            if(native || code===last){ stop(); onCode(code); return; }
-            last=code;
+            code=String(code).replace(/\D/g,'');
+            if(code.length===12) code='0'+code;        // UPC-A -> EAN-13
+            // Bibliotekerne tjekker kontrolciffer; den simple dekoder skal se koden to gange
+            if(det || (code===last && ++lastCount>=1)){ stop(); onCode(code); return; }
+            last=code; lastCount=0;
           }
         }catch(e){}
-        busy=false;
       }
-      setTimeout(tick,90);
+      setTimeout(tick, det?60:90);
     };
-    function stop(){ stopped=true; stream.getTracks().forEach(t=>t.stop()); video.srcObject=null; }
+    function stop(){ if(stopped) return; stopped=true; stream.getTracks().forEach(t=>t.stop()); video.srcObject=null; }
     tick();
-    return stop;
+    return ctl;
   }
 
   function validEAN(code){
@@ -169,5 +215,5 @@
     return false;
   }
 
-  global.Barcode = {decodeGray, decodeLine, startScanner, validEAN, imageDataToGray};
+  global.Barcode = {decodeGray, decodeLine, startScanner, validEAN, imageDataToGray, loadZXing};
 })(typeof window!=='undefined'?window:globalThis);
