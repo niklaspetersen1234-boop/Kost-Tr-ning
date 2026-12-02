@@ -1,0 +1,555 @@
+<!DOCTYPE html>
+<html lang="da">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Kost">
+<meta name="theme-color" content="#0f1115">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<title>Kost &amp; Træning</title>
+<style>
+:root{
+  --bg:#0f1115; --card:#181b22; --card2:#20242d; --line:#2a2f3a;
+  --text:#eef0f4; --muted:#8b93a3; --accent:#4ade80; --over:#f87171;
+  --p:#60a5fa; --c:#fbbf24; --f:#f472b6;
+  --safe-t:env(safe-area-inset-top); --safe-b:env(safe-area-inset-bottom);
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+[hidden]{display:none!important}
+html,body{margin:0;background:var(--bg);color:var(--text);
+  font:16px/1.4 -apple-system,BlinkMacSystemFont,"SF Pro Text",system-ui,sans-serif}
+body{padding-top:var(--safe-t);padding-bottom:calc(72px + var(--safe-b));min-height:100vh}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+input,select{font:inherit;font-size:16px;color:var(--text);background:var(--card2);
+  border:1px solid var(--line);border-radius:12px;padding:12px;width:100%;outline:none}
+input:focus,select:focus{border-color:var(--accent)}
+.view{display:none;padding:12px 16px 24px}
+.view.active{display:block}
+#v-diary{padding-bottom:90px}
+h2{font-size:15px;color:var(--muted);font-weight:600;margin:22px 4px 8px;text-transform:uppercase;letter-spacing:.04em}
+
+/* header */
+.dayhead{display:flex;align-items:center;justify-content:space-between;margin:4px 0 12px}
+.dayhead .nav{width:44px;height:44px;border-radius:22px;font-size:22px;color:var(--muted)}
+.dayhead .nav:active{background:var(--card)}
+.dayhead .title{text-align:center}
+.dayhead .title b{display:block;font-size:20px}
+.daytype{margin-top:4px;font-size:13px;padding:4px 10px;border-radius:999px;background:var(--card2);color:var(--muted)}
+.daytype.train{background:#1e3a2a;color:var(--accent)}
+
+/* summary */
+.summary{background:var(--card);border-radius:20px;padding:18px;display:flex;gap:18px;align-items:center}
+.ring{position:relative;width:130px;height:130px;flex:none}
+.ring svg{transform:rotate(-90deg)}
+.ring .mid{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center}
+.ring .mid b{font-size:28px;line-height:1}
+.ring .mid span{font-size:12px;color:var(--muted);margin-top:4px}
+.macros{flex:1;display:flex;flex-direction:column;gap:12px;min-width:0}
+.macro .row{display:flex;justify-content:space-between;font-size:13px;margin-bottom:5px}
+.macro .row span{color:var(--muted)}
+.bar{height:8px;background:var(--card2);border-radius:4px;overflow:hidden}
+.bar i{display:block;height:100%;border-radius:4px}
+.kcalline{text-align:center;color:var(--muted);font-size:13px;margin-top:10px}
+
+/* meals */
+.meal{background:var(--card);border-radius:16px;margin-top:12px;overflow:hidden}
+.meal .mh{display:flex;justify-content:space-between;align-items:center;padding:12px 14px}
+.meal .mh b{font-size:16px}
+.meal .mh span{color:var(--muted);font-size:14px}
+.meal .mh button{color:var(--accent);font-size:24px;width:36px;height:36px;line-height:1}
+.entry{display:flex;justify-content:space-between;align-items:center;padding:11px 14px;border-top:1px solid var(--line);width:100%;text-align:left}
+.entry:active{background:var(--card2)}
+.entry .n{font-size:15px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:60vw}
+.entry .m{font-size:12px;color:var(--muted);margin-top:2px}
+.entry .k{font-weight:600;white-space:nowrap}
+
+/* tabbar */
+.tabbar{position:fixed;left:0;right:0;bottom:0;display:flex;background:rgba(20,22,28,.92);
+  backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);border-top:1px solid var(--line);
+  padding-bottom:var(--safe-b);z-index:10}
+.tabbar button{flex:1;padding:10px 0 8px;font-size:11px;color:var(--muted);display:flex;flex-direction:column;align-items:center;gap:3px}
+.tabbar button.active{color:var(--accent)}
+.tabbar svg{width:24px;height:24px}
+.fab{position:fixed;right:18px;bottom:calc(84px + var(--safe-b));width:58px;height:58px;border-radius:29px;
+  background:var(--accent);color:#06240f;font-size:32px;line-height:58px;box-shadow:0 6px 20px rgba(0,0,0,.4);z-index:11}
+
+/* sheet */
+.overlay{position:fixed;inset:0;background:rgba(0,0,0,.55);display:none;z-index:20}
+.overlay.open{display:block}
+.sheet{position:fixed;left:0;right:0;bottom:0;background:var(--card);border-radius:22px 22px 0 0;
+  padding:10px 16px calc(16px + var(--safe-b));z-index:21;transform:translateY(105%);transition:transform .25s ease,visibility .25s;
+  max-height:92vh;overflow:auto;visibility:hidden}
+.sheet.open{transform:none;visibility:visible}
+.grip{width:40px;height:5px;border-radius:3px;background:var(--line);margin:0 auto 12px}
+.sheet h3{margin:0 0 12px;font-size:19px}
+.field{margin-bottom:12px}
+.field label{display:block;font-size:13px;color:var(--muted);margin:0 0 5px 4px}
+.grid4{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.grid4 input{padding:12px 8px;text-align:center}
+.grid4 label{text-align:center;margin-left:0}
+.hint{font-size:13px;color:var(--muted);margin:-4px 4px 12px;min-height:18px}
+.quick{display:flex;gap:8px}
+.btn{display:block;width:100%;padding:14px;border-radius:14px;background:var(--accent);color:#06240f;font-weight:700;font-size:16px;margin-top:6px}
+.btn.sec{background:var(--card2);color:var(--text)}
+.btn.danger{background:transparent;color:var(--over)}
+.seg{display:flex;background:var(--card2);border-radius:12px;padding:3px;gap:3px;margin-bottom:12px}
+.seg button{flex:1;padding:9px 4px;border-radius:9px;font-size:14px;color:var(--muted)}
+.seg button.on{background:var(--card);color:var(--text);font-weight:600}
+
+/* settings */
+.card{background:var(--card);border-radius:16px;padding:14px}
+.card p{margin:0 0 10px;color:var(--muted);font-size:14px}
+.wdays{display:flex;gap:6px}
+.wdays button{flex:1;padding:10px 0;border-radius:10px;background:var(--card2);font-size:13px;color:var(--muted)}
+.wdays button.on{background:#1e3a2a;color:var(--accent);font-weight:600}
+.banner{background:#2a2414;color:#fcd34d;border-radius:14px;padding:12px 14px;margin-bottom:12px;font-size:14px;display:flex;justify-content:space-between;gap:10px;align-items:center}
+.banner button{color:#fcd34d;font-weight:700;white-space:nowrap}
+.toast{position:fixed;left:50%;top:calc(14px + var(--safe-t));transform:translate(-50%,-150%);background:var(--card2);
+  border:1px solid var(--line);padding:10px 16px;border-radius:999px;font-size:14px;z-index:40;transition:transform .25s}
+.toast.show{transform:translate(-50%,0)}
+.small{font-size:12px;color:var(--muted);text-align:center;margin-top:20px}
+.empty{color:var(--muted);font-size:14px;padding:0 14px 12px}
+</style>
+</head>
+<body>
+
+<!-- DAGBOG -->
+<section id="v-diary" class="view active">
+  <div id="banners"></div>
+  <div class="dayhead">
+    <button class="nav" id="prevDay" aria-label="Forrige dag">‹</button>
+    <div class="title">
+      <b id="dayLabel">I dag</b>
+      <button class="daytype" id="dayType">Hviledag</button>
+    </div>
+    <button class="nav" id="nextDay" aria-label="Næste dag">›</button>
+  </div>
+  <div class="summary">
+    <div class="ring">
+      <svg width="130" height="130" viewBox="0 0 130 130">
+        <circle cx="65" cy="65" r="56" fill="none" stroke="#20242d" stroke-width="12"/>
+        <circle id="ringArc" cx="65" cy="65" r="56" fill="none" stroke="#4ade80" stroke-width="12"
+          stroke-linecap="round" stroke-dasharray="351.86" stroke-dashoffset="351.86"/>
+      </svg>
+      <div class="mid"><b id="kcalLeft">0</b><span id="kcalLeftLbl">kcal tilbage</span></div>
+    </div>
+    <div class="macros" id="macroBars"></div>
+  </div>
+  <div class="kcalline" id="kcalLine"></div>
+  <div id="meals"></div>
+</section>
+
+<!-- INDSTILLINGER -->
+<section id="v-settings" class="view">
+  <h2>Mål</h2>
+  <div class="card">
+    <div class="seg" id="goalSeg">
+      <button data-t="train" class="on">Træningsdag</button>
+      <button data-t="rest">Hviledag</button>
+    </div>
+    <div class="grid4">
+      <div><label>Kcal</label><input id="g_kcal" inputmode="numeric"></div>
+      <div><label>Protein</label><input id="g_p" inputmode="decimal"></div>
+      <div><label>Kulh.</label><input id="g_c" inputmode="decimal"></div>
+      <div><label>Fedt</label><input id="g_f" inputmode="decimal"></div>
+    </div>
+    <div class="hint" id="goalHint" style="margin-top:8px"></div>
+    <button class="btn" id="saveGoals">Gem mål</button>
+  </div>
+
+  <h2>Træningsdage som standard</h2>
+  <div class="card">
+    <p>Disse ugedage starter som træningsdag. Du kan altid skifte en enkelt dag ved at trykke på mærket under datoen.</p>
+    <div class="wdays" id="wdays"></div>
+  </div>
+
+  <h2>Backup</h2>
+  <div class="card">
+    <p id="backupInfo">Dine data ligger kun på denne telefon. Gem en backup i Filer/iCloud Drive jævnligt.</p>
+    <button class="btn" id="exportBtn">Gem backup</button>
+    <button class="btn sec" id="importBtn">Gendan fra backup</button>
+    <input type="file" id="importFile" accept=".json,application/json" hidden>
+  </div>
+  <div class="small" id="storageInfo"></div>
+  <div class="small">Version <span id="ver"></span></div>
+</section>
+
+<button class="fab" id="fab" aria-label="Tilføj">+</button>
+
+<nav class="tabbar">
+  <button data-v="diary" class="active">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 5h16M4 12h16M4 19h10"/></svg>Dagbog</button>
+  <button data-v="settings">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/></svg>Indstillinger</button>
+</nav>
+
+<!-- TILFØJ / RET -->
+<div class="overlay" id="overlay"></div>
+<div class="sheet" id="sheet" role="dialog" aria-modal="true">
+  <div class="grip"></div>
+  <h3 id="sheetTitle">Tilføj</h3>
+  <div class="seg" id="mealSeg"></div>
+  <div class="field">
+    <label>Hurtig indtastning (fx “600 40p 50k 20f”)</label>
+    <input id="quick" placeholder="kcal og makroer" autocomplete="off" inputmode="text">
+  </div>
+  <div class="grid4">
+    <div><label>Kcal</label><input id="e_kcal" inputmode="numeric"></div>
+    <div><label>Protein</label><input id="e_p" inputmode="decimal"></div>
+    <div><label>Kulh.</label><input id="e_c" inputmode="decimal"></div>
+    <div><label>Fedt</label><input id="e_f" inputmode="decimal"></div>
+  </div>
+  <div class="hint" id="entryHint" style="margin-top:8px"></div>
+  <div class="field">
+    <label>Navn (valgfrit)</label>
+    <input id="e_name" placeholder="fx Frokost i kantinen" autocomplete="off">
+  </div>
+  <button class="btn" id="saveEntry">Gem</button>
+  <button class="btn danger" id="delEntry" hidden>Slet</button>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+const VERSION = '1.0';
+const MEALS = [
+  {id:'breakfast', name:'Morgenmad'},
+  {id:'lunch',     name:'Frokost'},
+  {id:'dinner',    name:'Aftensmad'},
+  {id:'snack',     name:'Snacks'},
+];
+const WD = ['Man','Tir','Ons','Tor','Fre','Lør','Søn']; // index 0 = mandag
+const DEFAULT_GOALS = {
+  train:{kcal:2600,p:160,c:300,f:80},
+  rest: {kcal:2300,p:160,c:230,f:75},
+};
+
+/* ---------- database (IndexedDB) ---------- */
+let db;
+function openDB(){
+  return new Promise((res,rej)=>{
+    const r = indexedDB.open('kost-traening',1);
+    r.onupgradeneeded = ()=>{
+      const d = r.result;
+      if(!d.objectStoreNames.contains('entries')){
+        d.createObjectStore('entries',{keyPath:'id'}).createIndex('date','date');
+      }
+      if(!d.objectStoreNames.contains('days')) d.createObjectStore('days',{keyPath:'date'});
+      if(!d.objectStoreNames.contains('settings')) d.createObjectStore('settings',{keyPath:'key'});
+    };
+    r.onsuccess = ()=>res(r.result);
+    r.onerror = ()=>rej(r.error);
+  });
+}
+function req(r){return new Promise((res,rej)=>{r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error);});}
+function store(name,mode='readonly'){return db.transaction(name,mode).objectStore(name);}
+const DB = {
+  get:(s,k)=>req(store(s).get(k)),
+  all:(s)=>req(store(s).getAll()),
+  put:(s,v)=>req(store(s,'readwrite').put(v)),
+  del:(s,k)=>req(store(s,'readwrite').delete(k)),
+  byDate:(d)=>req(store('entries').index('date').getAll(d)),
+  async setting(k,def){const r=await DB.get('settings',k);return r?r.value:def;},
+  setSetting:(k,v)=>DB.put('settings',{key:k,value:v}),
+};
+
+/* ---------- hjælpere ---------- */
+const $ = s=>document.querySelector(s);
+const pad = n=>String(n).padStart(2,'0');
+const iso = d=>`${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
+const fromIso = s=>{const [y,m,d]=s.split('-').map(Number);return new Date(y,m-1,d);};
+const num = v=>{if(v==null)return null;const s=String(v).trim().replace(',','.');if(s==='')return null;const n=parseFloat(s);return isFinite(n)?n:null;};
+const r0 = n=>Math.round(n||0);
+const r1 = n=>Math.round((n||0)*10)/10;
+const esc = s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const macroKcal = (p,c,f)=>(p||0)*4+(c||0)*4+(f||0)*9;
+const uid = ()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
+function toast(msg){const t=$('#toast');t.textContent=msg;t.classList.add('show');clearTimeout(toast._t);toast._t=setTimeout(()=>t.classList.remove('show'),1800);}
+function defaultMeal(){const h=new Date().getHours();if(h>=4&&h<10)return'breakfast';if(h<15&&h>=10)return'lunch';if(h>=17&&h<22)return'dinner';return'snack';}
+
+/* ---------- tilstand ---------- */
+const state = {date: iso(new Date()), goals: DEFAULT_GOALS, trainDays:[0,2,4], goalTab:'train'};
+
+async function dayType(date){
+  const d = await DB.get('days',date);
+  if(d) return d.type;
+  const wd = (fromIso(date).getDay()+6)%7;
+  return state.trainDays.includes(wd)?'train':'rest';
+}
+
+/* ---------- dagbog ---------- */
+function dayLabel(date){
+  const today = iso(new Date());
+  const y = new Date(); y.setDate(y.getDate()-1);
+  const t = new Date(); t.setDate(t.getDate()+1);
+  if(date===today) return 'I dag';
+  if(date===iso(y)) return 'I går';
+  if(date===iso(t)) return 'I morgen';
+  return fromIso(date).toLocaleDateString('da-DK',{weekday:'long',day:'numeric',month:'short'})
+    .replace(/^./,c=>c.toUpperCase());
+}
+
+async function renderDiary(){
+  const date = state.date;
+  const [entries,type] = await Promise.all([DB.byDate(date),dayType(date)]);
+  const goal = state.goals[type];
+  $('#dayLabel').textContent = dayLabel(date);
+  const dt = $('#dayType');
+  dt.textContent = type==='train'?'Træningsdag':'Hviledag';
+  dt.classList.toggle('train',type==='train');
+
+  const tot = entries.reduce((a,e)=>({kcal:a.kcal+(e.kcal||0),p:a.p+(e.p||0),c:a.c+(e.c||0),f:a.f+(e.f||0)}),{kcal:0,p:0,c:0,f:0});
+  const left = goal.kcal - tot.kcal;
+  $('#kcalLeft').textContent = r0(Math.abs(left));
+  $('#kcalLeftLbl').textContent = left>=0?'kcal tilbage':'kcal over';
+  const frac = goal.kcal?Math.min(tot.kcal/goal.kcal,1):0;
+  const arc = $('#ringArc');
+  arc.style.strokeDashoffset = 351.86*(1-frac);
+  arc.style.stroke = left<0?'var(--over)':'var(--accent)';
+  $('#kcalLine').textContent = `${r0(tot.kcal)} spist af ${r0(goal.kcal)} kcal`;
+
+  const bars = [['Protein','p','--p'],['Kulhydrat','c','--c'],['Fedt','f','--f']];
+  $('#macroBars').innerHTML = bars.map(([n,k,col])=>{
+    const pct = goal[k]?Math.min(tot[k]/goal[k]*100,100):0;
+    const over = goal[k] && tot[k]>goal[k]*1.05;
+    return `<div class="macro"><div class="row"><b>${n}</b><span>${r0(tot[k])} / ${r0(goal[k])} g</span></div>
+      <div class="bar"><i style="width:${pct}%;background:${over?'var(--over)':`var(${col})`}"></i></div></div>`;
+  }).join('');
+
+  entries.sort((a,b)=>a.createdAt-b.createdAt);
+  $('#meals').innerHTML = MEALS.map(m=>{
+    const list = entries.filter(e=>e.meal===m.id);
+    const k = list.reduce((a,e)=>a+(e.kcal||0),0);
+    return `<div class="meal">
+      <div class="mh"><div><b>${m.name}</b> <span>${list.length?r0(k)+' kcal':''}</span></div>
+        <button data-add="${m.id}" aria-label="Tilføj til ${m.name}">+</button></div>
+      ${list.map(e=>`<button class="entry" data-id="${e.id}">
+        <div><div class="n">${esc(e.name||'Hurtig tilføjelse')}</div>
+        <div class="m">P ${r1(e.p)} · K ${r1(e.c)} · F ${r1(e.f)}</div></div>
+        <div class="k">${r0(e.kcal)} kcal</div></button>`).join('')}
+    </div>`;
+  }).join('');
+  renderBanners();
+}
+
+async function renderBanners(){
+  const html=[];
+  const goalsSet = await DB.setting('goals',null);
+  if(!goalsSet) html.push(`<div class="banner"><span>Sæt dine egne kalorie- og makromål.</span><button data-go="settings">Sæt mål</button></div>`);
+  const last = await DB.setting('lastBackup',0);
+  const count = (await DB.all('entries')).length;
+  if(count>=5 && Date.now()-last > 7*864e5)
+    html.push(`<div class="banner"><span>${last?'Det er over en uge siden din sidste backup.':'Du har ikke taget backup endnu.'}</span><button id="bnBackup">Gem backup</button></div>`);
+  $('#banners').innerHTML = html.join('');
+  const b=$('#bnBackup'); if(b) b.onclick=exportData;
+}
+
+/* ---------- tilføj / ret ---------- */
+let editing = null, sheetMeal = 'snack', lastAuto = false;
+function openSheet(entry, meal){
+  editing = entry||null;
+  sheetMeal = entry?entry.meal:(meal||defaultMeal());
+  $('#sheetTitle').textContent = entry?'Ret':'Tilføj';
+  $('#mealSeg').innerHTML = MEALS.map(m=>`<button data-m="${m.id}" class="${m.id===sheetMeal?'on':''}">${m.name}</button>`).join('');
+  $('#quick').value='';
+  $('#e_kcal').value = entry?r0(entry.kcal):'';
+  $('#e_p').value = entry&&entry.p?r1(entry.p):'';
+  $('#e_c').value = entry&&entry.c?r1(entry.c):'';
+  $('#e_f').value = entry&&entry.f?r1(entry.f):'';
+  $('#e_name').value = entry?(entry.name||''):'';
+  $('#delEntry').hidden = !entry;
+  lastAuto = false;
+  updateHint();
+  $('#overlay').classList.add('open');
+  $('#sheet').classList.add('open');
+  if(!entry) setTimeout(()=>$('#quick').focus(),260);
+}
+function closeSheet(){ $('#overlay').classList.remove('open'); $('#sheet').classList.remove('open'); document.activeElement.blur(); }
+
+// "600 40p 50k 20f" / "40p 50k 20f" / "600"
+function parseQuick(s){
+  const out = {};
+  s = s.toLowerCase().replace(/,/g,'.');
+  const re = /(\d+(?:\.\d+)?)\s*(kcal|cal|k|p|c|f|g)?/g;
+  let m;
+  while((m=re.exec(s))){
+    const v=parseFloat(m[1]), u=m[2]||'';
+    if(u==='p') out.p=v;
+    else if(u==='k'||u==='c') out.c=v;
+    else if(u==='f') out.f=v;
+    else if(u==='kcal'||u==='cal'||u==='') { if(out.kcal==null) out.kcal=v; }
+  }
+  return out;
+}
+function updateHint(){
+  const p=num($('#e_p').value),c=num($('#e_c').value),f=num($('#e_f').value),k=num($('#e_kcal').value);
+  const mk = macroKcal(p,c,f);
+  let h='';
+  if(p!=null||c!=null||f!=null){
+    if(k==null) h=`Makroerne svarer til ${r0(mk)} kcal – bruges hvis du ikke skriver kcal.`;
+    else if(Math.abs(mk-k)>Math.max(40,k*0.15)) h=`Bemærk: makroerne svarer til ${r0(mk)} kcal.`;
+  }
+  $('#entryHint').textContent=h;
+}
+async function saveEntry(){
+  const p=num($('#e_p').value),c=num($('#e_c').value),f=num($('#e_f').value);
+  let kcal=num($('#e_kcal').value);
+  if(kcal==null && (p!=null||c!=null||f!=null)) kcal=macroKcal(p,c,f);
+  if(kcal==null){ toast('Skriv kcal eller makroer'); return; }
+  const e = Object.assign(editing||{id:uid(),date:state.date,createdAt:Date.now()},{
+    meal:sheetMeal, name:$('#e_name').value.trim(), kcal, p:p||0, c:c||0, f:f||0, updatedAt:Date.now()
+  });
+  await DB.put('entries',e);
+  closeSheet(); toast(editing?'Rettet':'Tilføjet');
+  renderDiary();
+}
+async function deleteEntry(){
+  if(!editing) return;
+  if(!confirm('Slet denne registrering?')) return;
+  await DB.del('entries',editing.id);
+  closeSheet(); toast('Slettet'); renderDiary();
+}
+
+/* ---------- indstillinger ---------- */
+function fillGoalForm(){
+  const g = state.goals[state.goalTab];
+  $('#g_kcal').value=g.kcal; $('#g_p').value=g.p; $('#g_c').value=g.c; $('#g_f').value=g.f;
+  document.querySelectorAll('#goalSeg button').forEach(b=>b.classList.toggle('on',b.dataset.t===state.goalTab));
+  goalHint();
+}
+function goalHint(){
+  const mk = macroKcal(num($('#g_p').value),num($('#g_c').value),num($('#g_f').value));
+  const k = num($('#g_kcal').value);
+  let h = `Makroerne svarer til ${r0(mk)} kcal.`;
+  if(k!=null && Math.abs(mk-k)>50) h += ` (${r0(mk-k)>0?'+':''}${r0(mk-k)} i forhold til kcal-målet)`;
+  $('#goalHint').textContent=h;
+}
+async function saveGoals(){
+  const g = {kcal:num($('#g_kcal').value),p:num($('#g_p').value),c:num($('#g_c').value),f:num($('#g_f').value)};
+  if(Object.values(g).some(v=>v==null||v<0)){ toast('Udfyld alle fire felter'); return; }
+  state.goals = Object.assign({},state.goals,{[state.goalTab]:g});
+  await DB.setSetting('goals',state.goals);
+  toast(`Mål for ${state.goalTab==='train'?'træningsdag':'hviledag'} gemt`);
+}
+function renderWdays(){
+  $('#wdays').innerHTML = WD.map((n,i)=>`<button data-wd="${i}" class="${state.trainDays.includes(i)?'on':''}">${n}</button>`).join('');
+}
+async function renderSettings(){
+  fillGoalForm(); renderWdays();
+  const last = await DB.setting('lastBackup',0);
+  $('#backupInfo').textContent = last
+    ? `Seneste backup: ${new Date(last).toLocaleString('da-DK',{dateStyle:'medium',timeStyle:'short'})}. Dine data ligger kun på denne telefon.`
+    : 'Dine data ligger kun på denne telefon. Gem en backup i Filer/iCloud Drive jævnligt.';
+}
+
+/* ---------- backup ---------- */
+async function exportData(){
+  const data = {app:'kost-traening',version:1,exportedAt:new Date().toISOString(),
+    entries:await DB.all('entries'),days:await DB.all('days'),settings:await DB.all('settings')};
+  const name = `kost-backup-${iso(new Date())}.json`;
+  const blob = new Blob([JSON.stringify(data)],{type:'application/json'});
+  const file = new File([blob],name,{type:'application/json'});
+  try{
+    if(navigator.canShare && navigator.canShare({files:[file]})){
+      await navigator.share({files:[file],title:name});
+    } else {
+      const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download=name;
+      document.body.appendChild(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(a.href),5000);
+    }
+    await DB.setSetting('lastBackup',Date.now());
+    toast('Backup gemt'); renderSettings(); renderBanners();
+  }catch(err){ if(err.name!=='AbortError') toast('Backup mislykkedes'); }
+}
+async function importData(file){
+  try{
+    const data = JSON.parse(await file.text());
+    if(data.app!=='kost-traening') throw new Error('forkert fil');
+    if(!confirm(`Gendan backup fra ${new Date(data.exportedAt).toLocaleDateString('da-DK')}? Alt nuværende indhold bliver erstattet.`)) return;
+    const t = db.transaction(['entries','days','settings'],'readwrite');
+    for(const s of ['entries','days','settings']){
+      const os=t.objectStore(s); os.clear(); (data[s]||[]).forEach(v=>os.put(v));
+    }
+    await new Promise((res,rej)=>{t.oncomplete=res;t.onerror=()=>rej(t.error);});
+    await loadSettings(); toast('Backup gendannet'); renderSettings(); renderDiary();
+  }catch(e){ toast('Kunne ikke læse backup-filen'); }
+}
+
+/* ---------- navigation ---------- */
+function show(v){
+  document.querySelectorAll('.view').forEach(s=>s.classList.toggle('active',s.id==='v-'+v));
+  document.querySelectorAll('.tabbar button').forEach(b=>b.classList.toggle('active',b.dataset.v===v));
+  $('#fab').style.display = v==='diary'?'':'none';
+  if(v==='settings') renderSettings(); else renderDiary();
+  window.scrollTo(0,0);
+}
+function shiftDay(n){ const d=fromIso(state.date); d.setDate(d.getDate()+n); state.date=iso(d); renderDiary(); }
+
+async function loadSettings(){
+  const g = await DB.setting('goals',null);
+  state.goals = g?Object.assign({},DEFAULT_GOALS,g):DEFAULT_GOALS;
+  state.trainDays = await DB.setting('trainDays',[0,2,4]);
+}
+
+/* ---------- start ---------- */
+async function init(){
+  db = await openDB();
+  await loadSettings();
+  $('#ver').textContent = VERSION;
+
+  $('#prevDay').onclick=()=>shiftDay(-1);
+  $('#nextDay').onclick=()=>shiftDay(1);
+  $('#dayLabel').onclick=()=>{state.date=iso(new Date());renderDiary();};
+  $('#dayType').onclick=async()=>{
+    const t = await dayType(state.date);
+    await DB.put('days',{date:state.date,type:t==='train'?'rest':'train'});
+    renderDiary();
+  };
+  $('#fab').onclick=()=>openSheet(null);
+  $('#overlay').onclick=closeSheet;
+  document.addEventListener('click',async e=>{
+    const add=e.target.closest('[data-add]'); if(add){openSheet(null,add.dataset.add);return;}
+    const en=e.target.closest('.entry'); if(en){openSheet(await DB.get('entries',en.dataset.id));return;}
+    const m=e.target.closest('#mealSeg button'); if(m){sheetMeal=m.dataset.m;document.querySelectorAll('#mealSeg button').forEach(b=>b.classList.toggle('on',b===m));return;}
+    const tab=e.target.closest('.tabbar button'); if(tab){show(tab.dataset.v);return;}
+    const go=e.target.closest('[data-go]'); if(go){show(go.dataset.go);return;}
+    const gs=e.target.closest('#goalSeg button'); if(gs){state.goalTab=gs.dataset.t;fillGoalForm();return;}
+    const wd=e.target.closest('[data-wd]'); if(wd){
+      const i=+wd.dataset.wd;
+      state.trainDays = state.trainDays.includes(i)?state.trainDays.filter(x=>x!==i):[...state.trainDays,i].sort();
+      await DB.setSetting('trainDays',state.trainDays); renderWdays(); return;
+    }
+  });
+  $('#quick').addEventListener('input',e=>{
+    const q=parseQuick(e.target.value);
+    $('#e_kcal').value = q.kcal!=null?q.kcal:'';
+    $('#e_p').value = q.p!=null?q.p:'';
+    $('#e_c').value = q.c!=null?q.c:'';
+    $('#e_f').value = q.f!=null?q.f:'';
+    updateHint();
+  });
+  ['#e_kcal','#e_p','#e_c','#e_f'].forEach(s=>$(s).addEventListener('input',updateHint));
+  ['#g_kcal','#g_p','#g_c','#g_f'].forEach(s=>$(s).addEventListener('input',goalHint));
+  $('#saveEntry').onclick=saveEntry;
+  $('#delEntry').onclick=deleteEntry;
+  $('#saveGoals').onclick=saveGoals;
+  $('#exportBtn').onclick=exportData;
+  $('#importBtn').onclick=()=>$('#importFile').click();
+  $('#importFile').onchange=e=>{const f=e.target.files[0]; if(f) importData(f); e.target.value='';};
+  document.addEventListener('visibilitychange',()=>{ if(!document.hidden && $('#v-diary').classList.contains('active')) renderDiary(); });
+
+  // Bed om permanent lager, så iOS ikke rydder data
+  if(navigator.storage && navigator.storage.persist){
+    const p = await navigator.storage.persisted() || await navigator.storage.persist();
+    $('#storageInfo').textContent = p?'Lager: permanent ✓':'Lager: standard (husk backup)';
+  }
+  if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(()=>{});
+  renderDiary();
+}
+init();
+</script>
+</body>
+</html>
