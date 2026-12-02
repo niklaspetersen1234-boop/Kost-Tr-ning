@@ -315,8 +315,15 @@ async function searchFoods(q){
     if(!toks.every(t=>hay.includes(t))) continue;
     let sc = 0;
     const n = norm(f.name);
-    if(n.startsWith(toks[0])) sc+=6;
-    if(new RegExp('(^|[\\s,(])'+toks[0].replace(/[.*+?^${}()|[\]\\]/g,'\\$&')).test(n)) sc+=3;
+    const words = n.split(/[\s,()/.\-]+/).filter(Boolean);
+    for(const t of toks){
+      if(words.includes(t)) sc+=4;                       // helt ord
+      else if(words.some(w=>w.endsWith(t))) sc+=3;       // sammensat ord: letmælk, sødmælk
+      else if(words.some(w=>w.startsWith(t))) sc+=1;
+    }
+    if(n.startsWith(toks[0]) && /^[\s,]/.test(n.slice(toks[0].length))) sc+=5; // "Æg, ..."
+    if(f.pop) sc+=5;
+    if(/tørret|pulver|\bis\b| is |dessert/.test(n)) sc-=2;
     sc += Math.min(f.useCount||0,20)*0.5;
     if(f.fav) sc+=4;
     if(f.source==='custom') sc+=3;
