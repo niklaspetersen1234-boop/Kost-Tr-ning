@@ -133,6 +133,15 @@ h2{font-size:15px;color:var(--muted);font-weight:600;margin:22px 4px 8px;text-tr
 .meal .mh .copy{color:var(--muted);font-size:13px;width:auto;height:auto;padding:6px 10px;border-radius:999px;background:var(--card2);margin-right:6px}
 .spin{color:var(--muted);font-size:14px;padding:12px 4px}
 .sub{color:var(--muted);font-size:14px;margin:-8px 0 12px}
+.aiitem{padding:10px 0;border-bottom:1px solid var(--line)}
+.aiitem .top{display:flex;align-items:center;gap:8px}
+.aiitem .top .n{flex:1;font-size:15px}
+.aiitem .top input{width:78px;padding:8px;text-align:right}
+.aiitem .top .x{color:var(--muted);font-size:18px;padding:4px 6px}
+.aiitem .m{font-size:12px;color:var(--muted);margin-top:4px}
+.thumbs{display:flex;gap:6px;margin:8px 0}
+.thumbs img{width:56px;height:56px;object-fit:cover;border-radius:10px}
+textarea.ta{width:100%;font:inherit;font-size:16px;color:var(--text);background:var(--card2);border:1px solid var(--line);border-radius:12px;padding:12px;resize:vertical}
 .scanbox{position:relative;border-radius:16px;overflow:hidden;background:#000;height:46vh;margin:6px 0 12px}
 .scanbox video{width:100%;height:100%;object-fit:cover;display:block}
 .scanbox .guide{position:absolute;left:8%;right:8%;top:32%;bottom:32%;border:2px solid var(--accent);border-radius:12px;box-shadow:0 0 0 999px rgba(0,0,0,.35)}
@@ -234,7 +243,7 @@ h2{font-size:15px;color:var(--muted);font-weight:600;margin:22px 4px 8px;text-tr
 <script src="barcode.js"></script>
 <script src="ai.js"></script>
 <script>
-const VERSION = '1.5';
+const VERSION = '1.6';
 const MEALS = [
   {id:'breakfast', name:'Morgenmad'},
   {id:'lunch',     name:'Frokost'},
@@ -497,13 +506,14 @@ function mealSeg(){
 async function pageSearch(){
   body().innerHTML = `<h3>Tilføj</h3>${mealSeg()}
     <input id="fq" placeholder="Søg madvare, fx havregryn" autocomplete="off" value="${esc(sheet.query)}">
-    <div class="chips"><button class="chip" id="toScan">📷 Scan</button><button class="chip" id="toQuick">⚡ Hurtig kcal</button><button class="chip" id="toNew">＋ Opret madvare</button></div>
+    <div class="chips"><button class="chip" id="toAI">✨ AI-estimat</button><button class="chip" id="toScan">📷 Scan</button><button class="chip" id="toQuick">⚡ Hurtig kcal</button><button class="chip" id="toNew">＋ Opret madvare</button></div>
     <div class="flist" id="fres"></div>`;
   const fq = $('#fq');
   fq.addEventListener('input',()=>{ sheet.query=fq.value; sheet.offResults=null; clearTimeout(pageSearch._t); pageSearch._t=setTimeout(renderResults,120); });
   fq.addEventListener('keydown',e=>{ if(e.key==='Enter'){ e.preventDefault(); fq.blur(); }});
   $('#toQuick').onclick=()=>pageQuick();
   $('#toScan').onclick=()=>pageScan();
+  $('#toAI').onclick=()=>pageAI();
   $('#toNew').onclick=()=>pageNewFood(null,sheet.query);
   await renderResults();
   if(!sheet.query) setTimeout(()=>{ if($('#fq')) $('#fq').focus(); },260);
@@ -610,6 +620,91 @@ async function lookupBarcode(code){
   if(f){ toast('Varen mangler næringsindhold – udfyld det'); return pageNewFood(null,f.name,code,f.brand); }
   toast(failed?'Ingen forbindelse – opret varen selv':'Ukendt vare – tag et billede af deklarationen');
   pageNewFood(null,'',code);
+}
+
+// AI-estimat af måltid
+const aiState = {text:'', files:[], items:null, note:''};
+async function pageAI(){
+  const hasKey = !!(await DB.setting('aiKey',''));
+  body().innerHTML = `<button class="back" id="back">‹ Tilbage</button>
+    <h3>✨ AI-estimat</h3>${mealSeg()}
+    ${hasKey?'':'<div class="banner"><span>Tilføj din gratis Gemini-nøgle først.</span><button data-go="settings" id="goSet">Indstillinger</button></div>'}
+    <textarea class="ta" id="aiText" rows="3" placeholder="Beskriv måltidet, fx “2 æg, 2 skiver rugbrød med smør og et glas letmælk”">${esc(aiState.text)}</textarea>
+    <div class="chips">
+      <label class="chip">📷 Tag billede<input type="file" id="aiCam" accept="image/*" capture="environment" hidden></label>
+      <label class="chip">🖼️ Vælg billede<input type="file" id="aiPick" accept="image/*" multiple hidden></label>
+      ${aiState.files.length?'<button class="chip" id="aiClear">✕ Fjern billeder</button>':''}
+    </div>
+    <div class="thumbs" id="thumbs"></div>
+    <button class="btn" id="aiGo">Estimér</button>
+    <div id="aiOut"></div>`;
+  const thumbs=$('#thumbs');
+  aiState.files.forEach(f=>{ const im=document.createElement('img'); im.src=URL.createObjectURL(f); thumbs.appendChild(im); });
+  $('#back').onclick=()=>pageSearch();
+  if($('#goSet')) $('#goSet').onclick=()=>{ closeSheet(); show('settings'); };
+  $('#aiText').addEventListener('input',e=>aiState.text=e.target.value);
+  const add=ev=>{ const fs=[...ev.target.files]; ev.target.value=''; aiState.files=aiState.files.concat(fs).slice(-3); pageAI(); };
+  $('#aiCam').onchange=add; $('#aiPick').onchange=add;
+  if($('#aiClear')) $('#aiClear').onclick=()=>{ aiState.files=[]; pageAI(); };
+  $('#aiGo').onclick=runAI;
+  if(aiState.items) renderAIItems();
+}
+async function runAI(){
+  const key = await DB.setting('aiKey','');
+  if(!key){ toast('Tilføj din Gemini-nøgle i Indstillinger'); return; }
+  if(!aiState.text.trim() && !aiState.files.length){ toast('Skriv hvad du har spist eller tag et billede'); return; }
+  $('#aiGo').disabled=true; $('#aiGo').textContent='Estimerer…';
+  $('#aiOut').innerHTML='';
+  try{
+    const r = await AI.estimateMeal(key, aiState.text.trim(), aiState.files, aiModel.get, aiModel.set);
+    if(!r.items.length) throw new Error('AI’en fandt ingen madvarer. Prøv at beskrive måltidet mere præcist.');
+    aiState.note = r.note;
+    aiState.items = await Promise.all(r.items.map(matchItem));
+    renderAIItems();
+  }catch(e){ $('#aiOut').innerHTML=`<div class="hint" style="margin-top:10px">✗ ${esc(e.message)}</div>`; }
+  const b=$('#aiGo'); if(b){ b.disabled=false; b.textContent='Estimér igen'; }
+}
+// Enkle råvarer slås op i Frida/egne madvarer – men kun hvis tallene ligner AI'ens (fanger forkerte match)
+async function matchItem(it){
+  const g = it.grams, aiPer100 = {kcal:it.kcal/g*100, p:it.protein/g*100, c:it.carbs/g*100, f:it.fat/g*100};
+  const item = {name:it.name, grams:g, per100:aiPer100, src:'ai', foodId:null};
+  if(it.kind==='ingredient' && it.search_term){
+    const hits = await searchFoods(it.search_term);
+    const hit = hits.find(h=>h.per100 && h.per100.kcal>0 && Math.abs(h.per100.kcal-aiPer100.kcal) <= Math.max(40, aiPer100.kcal*0.35));
+    if(hit) Object.assign(item,{per100:hit.per100, src:SRC[hit.source]||'Frida', foodId:hit.id, food:hit, dbName:hit.name});
+  }
+  return item;
+}
+function renderAIItems(){
+  const out=$('#aiOut'); if(!out||!aiState.items) return;
+  const tot={kcal:0,p:0,c:0,f:0};
+  aiState.items.forEach(i=>{ const m=forGrams(i,i.grams); tot.kcal+=m.kcal; tot.p+=m.p; tot.c+=m.c; tot.f+=m.f; });
+  out.innerHTML = `<div class="flist"><h4>Resultat – ret mængderne hvis nødvendigt</h4>
+    ${aiState.items.map((i,k)=>{ const m=forGrams(i,i.grams); return `<div class="aiitem">
+      <div class="top"><div class="n">${esc(i.name)} <span class="src">${esc(i.src==='ai'?'AI-skøn':i.src)}</span></div>
+        <input data-ai="${k}" inputmode="decimal" value="${r0(i.grams)}"><span style="color:var(--muted);font-size:13px">g</span>
+        <button class="x" data-aidel="${k}" aria-label="Fjern">✕</button></div>
+      <div class="m">${r0(m.kcal)} kcal · P ${r1(m.p)} · K ${r1(m.c)} · F ${r1(m.f)}${i.dbName?' · '+esc(i.dbName):''}</div></div>`; }).join('')}
+    </div>
+    <div class="preview"><div><b>${r0(tot.kcal)}</b><span>kcal</span></div><div><b>${r1(tot.p)}</b><span>protein</span></div><div><b>${r1(tot.c)}</b><span>kulh.</span></div><div><b>${r1(tot.f)}</b><span>fedt</span></div></div>
+    ${aiState.note?`<div class="hint">${esc(aiState.note)}</div>`:''}
+    <button class="btn" id="aiAdd">Tilføj ${aiState.items.length} ${aiState.items.length===1?'del':'dele'}</button>`;
+  out.querySelectorAll('[data-ai]').forEach(inp=>inp.addEventListener('change',()=>{ const v=num(inp.value); if(v>0){ aiState.items[+inp.dataset.ai].grams=v; renderAIItems(); } }));
+  out.querySelectorAll('[data-aidel]').forEach(b=>b.onclick=()=>{ aiState.items.splice(+b.dataset.aidel,1); renderAIItems(); });
+  $('#aiAdd').onclick=saveAI;
+}
+async function saveAI(){
+  if(!aiState.items.length){ toast('Ingen dele at tilføje'); return; }
+  const now=Date.now();
+  for(const [k,i] of aiState.items.entries()){
+    const m=forGrams(i,i.grams);
+    await DB.put('entries',{id:uid(),date:state.date,meal:sheet.meal,createdAt:now+k,updatedAt:now,
+      name:i.name, grams:i.grams, kcal:m.kcal, p:m.p, c:m.c, f:m.f, foodId:i.foodId||undefined, ai:i.src==='ai'||undefined});
+    if(i.food) await rememberFood(i.food,i.grams);
+  }
+  const n=aiState.items.length;
+  aiState.text=''; aiState.files=[]; aiState.items=null; aiState.note='';
+  closeSheet(); toast(`${n} ${n===1?'del':'dele'} tilføjet`); renderDiary();
 }
 
 // Side 2: mængde

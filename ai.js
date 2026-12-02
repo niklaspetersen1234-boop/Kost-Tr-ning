@@ -95,6 +95,29 @@ Gæt aldrig tal, du ikke kan læse.`;
       {type:'OBJECT',properties:{digits:{type:'STRING'}},required:['digits']}, getModel, setModel);
     return String(r.digits||'').replace(/\D/g,'');
   }
+  const MEAL_SCHEMA = {type:'OBJECT', properties:{
+    items:{type:'ARRAY', items:{type:'OBJECT', properties:{
+      name:{type:'STRING', description:'Kort dansk navn, fx "Rugbrød" eller "Lasagne"'},
+      search_term:{type:'STRING', description:'1-2 danske ord til opslag i fødevaredatabase, fx "rugbrød", "æg kogt", "kyllingebryst"'},
+      kind:{type:'STRING', enum:['ingredient','dish'], description:'ingredient = enkel råvare/vare; dish = sammensat ret'},
+      grams:{type:'NUMBER'}, kcal:{type:'NUMBER'}, protein:{type:'NUMBER'}, carbs:{type:'NUMBER'}, fat:{type:'NUMBER'}
+    }, required:['name','search_term','kind','grams','kcal','protein','carbs','fat']}},
+    note:{type:'STRING', description:'Kort bemærkning om usikkerhed, maks én sætning, på dansk'}
+  }, required:['items']};
+  const MEAL_PROMPT = `Du er ernæringsekspert og estimerer et måltid ud fra brugerens beskrivelse og/eller billeder.
+Del måltidet op i de enkelte dele (fx "2 æg, 1 skive rugbrød med smør" → æg, rugbrød, smør).
+For hver del: realistisk mængde i gram og kcal, protein, kulhydrat og fedt FOR DEN MÆNGDE (ikke pr. 100 g).
+- Brug mængder brugeren skriver (stk, skiver, dl, gram). Står der intet, så brug en typisk dansk portion.
+- Ved billeder: vurder portionsstørrelsen ud fra tallerken/bestik.
+- Sammensatte retter man ikke kan se indholdet af (fx lasagne, pizza, burger) må være én del med kind="dish".
+- Medtag olie/smør/dressing, hvis det tydeligt indgår.
+Værdier i gram/kcal som tal. Svar på dansk.`;
+  async function estimateMeal(key, text, files, getModel, setModel){
+    const parts=[{text: MEAL_PROMPT + (text? '\n\nBrugerens beskrivelse: '+text : '\n\n(Ingen beskrivelse – brug billedet.)')}];
+    for(const f of (files||[]).slice(0,3)) parts.push({inline_data:{mime_type:'image/jpeg', data: await imageToJpegB64(f,1280)}});
+    const r = await generate(key, parts, MEAL_SCHEMA, getModel, setModel);
+    return {items:(r.items||[]).filter(i=>i && i.grams>0), note:r.note||''};
+  }
   async function testKey(key){ return pickModel(key); }
 
   /* ---------- Lokal parser til tekst kopieret fra pakken (iPhone "Live Text") ---------- */
@@ -110,5 +133,5 @@ Gæt aldrig tal, du ikke kan læse.`;
     return {kcal, fat, carbs, protein};
   }
 
-  global.AI = {readLabel, readBarcodeDigits, testKey, parseLabelText, generate, imageToJpegB64};
+  global.AI = {readLabel, readBarcodeDigits, estimateMeal, testKey, parseLabelText, generate, imageToJpegB64};
 })(typeof window!=='undefined'?window:globalThis);

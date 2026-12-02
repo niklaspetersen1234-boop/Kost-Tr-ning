@@ -1,5 +1,5 @@
 // Netværk først (så nye versioner kommer med det samme), cache som fallback offline.
-const CACHE = 'kost-v7';
+const CACHE = 'kost-v8';
 const ASSETS = ['./', './index.html', './manifest.webmanifest', './icon-180.png', './icon-512.png', './barcode.js', './ai.js'];
 
 self.addEventListener('install', e => {
