@@ -88,6 +88,13 @@ Gæt aldrig tal, du ikke kan læse.`;
     return r;
   }
 
+  async function readBarcodeDigits(key, file, getModel, setModel){
+    const b64 = await imageToJpegB64(file, 1600);
+    const r = await generate(key, [{text:'Billedet viser en stregkode (EAN-13, EAN-8 eller UPC) på en vare. Aflæs cifrene, der står trykt under stregerne, præcist. Returnér kun cifrene. Kan du ikke læse dem sikkert, så returnér en tom streng.'},
+      {inline_data:{mime_type:'image/jpeg',data:b64}}],
+      {type:'OBJECT',properties:{digits:{type:'STRING'}},required:['digits']}, getModel, setModel);
+    return String(r.digits||'').replace(/\D/g,'');
+  }
   async function testKey(key){ return pickModel(key); }
 
   /* ---------- Lokal parser til tekst kopieret fra pakken (iPhone "Live Text") ---------- */
@@ -103,5 +110,5 @@ Gæt aldrig tal, du ikke kan læse.`;
     return {kcal, fat, carbs, protein};
   }
 
-  global.AI = {readLabel, testKey, parseLabelText, generate, imageToJpegB64};
+  global.AI = {readLabel, readBarcodeDigits, testKey, parseLabelText, generate, imageToJpegB64};
 })(typeof window!=='undefined'?window:globalThis);

@@ -147,14 +147,35 @@
   }
 
   /* ---------- kamera-scanner ---------- */
+  // Foretræk iPhonens "virtuelle" bagkamera (skifter selv linse/makro ved nærbilleder)
+  const CAM_PREF = [/triple|tredobbelt|tre.?dobbelt/i, /dual wide|dobbelt vidvinkel|dual camera|dobbelt kamera/i];
+  async function bestBackCamera(currentId){
+    try{
+      const devs=(await navigator.mediaDevices.enumerateDevices()).filter(d=>d.kind==='videoinput');
+      for(const re of CAM_PREF){ const d=devs.find(x=>re.test(x.label)); if(d) return d.deviceId===currentId? null : d.deviceId; }
+    }catch(e){}
+    return null;
+  }
+  async function openCamera(deviceId){
+    const v = {width:{ideal:1920}, height:{ideal:1080}};
+    if(deviceId) v.deviceId={exact:deviceId}; else v.facingMode={ideal:'environment'};
+    return navigator.mediaDevices.getUserMedia({audio:false, video:v});
+  }
+  let savedCam = null; try{ savedCam = localStorage.getItem('scanCam'); }catch(e){}
+
   async function startScanner(video, onCode, onInfo){
-    const stream = await navigator.mediaDevices.getUserMedia({audio:false,
-      video:{facingMode:{ideal:'environment'}, width:{ideal:1920}, height:{ideal:1080}}});
+    let stream;
+    try{ stream = await openCamera(savedCam); }catch(e){ if(!savedCam) throw e; stream = await openCamera(null); }
+    // Efter tilladelse kan vi se kameraernes navne – skift til det bedste, hvis muligt
+    if(!savedCam){
+      const cur = stream.getVideoTracks()[0].getSettings().deviceId;
+      const better = await bestBackCamera(cur);
+      if(better){ try{ const s2=await openCamera(better); stream.getTracks().forEach(t=>t.stop()); stream=s2; savedCam=better; try{localStorage.setItem('scanCam',better);}catch(e){} }catch(e){} }
+    }
     video.srcObject = stream; video.setAttribute('playsinline',''); video.muted=true;
     await video.play();
     const track = stream.getVideoTracks()[0];
     const caps = (track.getCapabilities && track.getCapabilities()) || {};
-    // Lidt zoom lader dig holde telefonen længere væk, så kameraet kan fokusere
     try{
       const adv={};
       if(caps.focusMode && caps.focusMode.includes('continuous')) adv.focusMode='continuous';
@@ -165,45 +186,78 @@
       torch: !!caps.torch, torchOn:false,
       async toggleTorch(){ try{ this.torchOn=!this.torchOn; await track.applyConstraints({advanced:[{torch:this.torchOn}]}); }catch(e){} return this.torchOn; },
       zoomed: !!(caps.zoom && caps.zoom.max>=1.8),
+      camera: track.label||'',
       stop
     };
     const {kind, det} = await makeDetector();
+    ctl.kind = kind;
     if(onInfo) onInfo(kind, ctl);
     const canvas=document.createElement('canvas'), ctx=canvas.getContext('2d',{willReadFrequently:true});
-    let stopped=false, last=null, lastCount=0;
+    // Skiftevis forskellige udsnit, så koden fanges, selv om den ikke ligger midt i rammen
+    const CROPS = [[0.9,0.5],[1,1],[0.7,0.3]];
+    let stopped=false, last=null, n=0;
     const tick=async()=>{
       if(stopped) return;
       if(video.readyState>=2 && video.videoWidth){
         try{
-          // Skær midterområdet ud (der hvor rammen er) – hurtigere og mere præcist
           const vw=video.videoWidth, vh=video.videoHeight;
-          const sw=Math.round(vw*0.9), sh=Math.round(vh*0.5), sx=Math.round((vw-sw)/2), sy=Math.round((vh-sh)/2);
-          const scale=Math.min(1, 1280/sw);
+          const [fw,fh] = CROPS[n++ % CROPS.length];
+          const sw=Math.round(vw*fw), sh=Math.round(vh*fh), sx=Math.round((vw-sw)/2), sy=Math.round((vh-sh)/2);
+          const scale=Math.min(1.5, 1400/Math.max(sw,sh));
           canvas.width=Math.round(sw*scale); canvas.height=Math.round(sh*scale);
           ctx.drawImage(video,sx,sy,sw,sh,0,0,canvas.width,canvas.height);
           let code=null;
-          if(det){
-            const r = await det.detect(canvas);
-            if(r && r.length) code=r[0].rawValue;
-          } else {
-            const img=ctx.getImageData(0,0,canvas.width,canvas.height);
-            code=decodeGray(imageDataToGray(img),canvas.width,canvas.height);
-          }
+          if(det){ const r = await det.detect(canvas); if(r && r.length) code=r[0].rawValue; }
+          else { const img=ctx.getImageData(0,0,canvas.width,canvas.height); code=decodeGray(imageDataToGray(img),canvas.width,canvas.height); }
           if(stopped) return;
           if(code){
             code=String(code).replace(/\D/g,'');
-            if(code.length===12) code='0'+code;        // UPC-A -> EAN-13
-            // Bibliotekerne tjekker kontrolciffer; den simple dekoder skal se koden to gange
-            if(det || (code===last && ++lastCount>=1)){ stop(); onCode(code); return; }
-            last=code; lastCount=0;
+            if(code.length===12) code='0'+code;
+            if((det && validEAN(code)) || code===last){ stop(); onCode(code); return; }
+            last=code;
           }
         }catch(e){}
       }
-      setTimeout(tick, det?60:90);
+      setTimeout(tick, det?40:90);
     };
     function stop(){ if(stopped) return; stopped=true; stream.getTracks().forEach(t=>t.stop()); video.srcObject=null; }
     tick();
     return ctl;
+  }
+
+  /* ---------- aflæs stregkode fra et foto (iPhone-kameraets egen fokus = skarpt billede) ---------- */
+  function fileToCanvas(file, maxSide){
+    return new Promise((res,rej)=>{
+      const url=URL.createObjectURL(file), img=new Image();
+      img.onload=()=>{ const sc=Math.min(1,maxSide/Math.max(img.naturalWidth,img.naturalHeight));
+        const c=document.createElement('canvas'); c.width=Math.round(img.naturalWidth*sc); c.height=Math.round(img.naturalHeight*sc);
+        c.getContext('2d').drawImage(img,0,0,c.width,c.height); URL.revokeObjectURL(url); res(c); };
+      img.onerror=()=>{ URL.revokeObjectURL(url); rej(new Error('Billedet kunne ikke åbnes')); };
+      img.src=url;
+    });
+  }
+  function subCanvas(src, fx, fy, fw, fh, rot){
+    const sw=src.width*fw, sh=src.height*fh, c=document.createElement('canvas'), g=c.getContext('2d');
+    if(rot){ c.width=sh; c.height=sw; g.translate(sh,0); g.rotate(Math.PI/2); } else { c.width=sw; c.height=sh; }
+    g.drawImage(src, src.width*fx, src.height*fy, sw, sh, 0, 0, sw, sh);
+    return c;
+  }
+  async function decodeFile(file){
+    const {det} = await makeDetector();
+    const tries = [[2400],[1600],[1200]];
+    for(const [max] of tries){
+      const c = await fileToCanvas(file, max);
+      const variants = [c, subCanvas(c,0.15,0.25,0.7,0.5), subCanvas(c,0,0,1,1,true), subCanvas(c,0.25,0.15,0.5,0.7,true)];
+      for(const v of variants){
+        let code=null;
+        try{
+          if(det){ const r=await det.detect(v); if(r&&r.length) code=r[0].rawValue; }
+          else { const g=v.getContext('2d').getImageData(0,0,v.width,v.height); code=decodeGray(imageDataToGray(g),v.width,v.height); }
+        }catch(e){}
+        if(code){ code=String(code).replace(/\D/g,''); if(code.length===12) code='0'+code; if(validEAN(code)) return code; }
+      }
+    }
+    return null;
   }
 
   function validEAN(code){
@@ -215,5 +269,5 @@
     return false;
   }
 
-  global.Barcode = {decodeGray, decodeLine, startScanner, validEAN, imageDataToGray, loadZXing};
+  global.Barcode = {decodeGray, decodeLine, startScanner, decodeFile, validEAN, imageDataToGray, loadZXing};
 })(typeof window!=='undefined'?window:globalThis);

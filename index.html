@@ -234,7 +234,7 @@ h2{font-size:15px;color:var(--muted);font-weight:600;margin:22px 4px 8px;text-tr
 <script src="barcode.js"></script>
 <script src="ai.js"></script>
 <script>
-const VERSION = '1.4';
+const VERSION = '1.5';
 const MEALS = [
   {id:'breakfast', name:'Morgenmad'},
   {id:'lunch',     name:'Frokost'},
@@ -555,13 +555,32 @@ async function pageScan(){
     <div class="scanbox"><video id="cam" playsinline muted></video><div class="guide"></div><div class="laser"></div>
       <div class="msg" id="camMsg">Starter kamera…</div>
       <button class="chip torch" id="torch" hidden>🔦 Lys</button></div>
-    <div class="sub" id="scanHint" style="margin:-4px 4px 12px"></div>
+    <div class="sub" id="scanHint" style="margin:-4px 4px 4px"></div>
+    <div class="sub" id="scanEngine" style="margin:0 4px 12px;font-size:11px;opacity:.7"></div>
+    <label class="btn sec" id="photoScan" style="text-align:center;margin:0 0 12px">📸 Tag et billede af stregkoden i stedet
+      <input type="file" id="bcPhoto" accept="image/*" capture="environment" hidden></label>
     <div class="field"><label>Eller skriv stregkoden</label>
       <div class="quick"><input id="manualCode" inputmode="numeric" placeholder="fx 5701234567890" autocomplete="off">
       <button class="chip" id="manualGo">Søg</button></div></div>`;
   $('#back').onclick=()=>{ stopScan(); pageSearch(); };
   const go=()=>{ const c=$('#manualCode').value.replace(/\D/g,''); if(c.length<8){ toast('Skriv hele stregkoden'); return; } stopScan(); lookupBarcode(c); };
   $('#manualGo').onclick=go;
+  $('#bcPhoto').onchange=async ev=>{
+    const file=ev.target.files[0]; ev.target.value=''; if(!file) return;
+    stopScan();
+    body().innerHTML = '<div class="spin">Læser stregkoden…</div>';
+    let code = await Barcode.decodeFile(file);
+    if(!code){
+      const key = await DB.setting('aiKey','');
+      if(key){
+        body().innerHTML = '<div class="spin">Prøver at læse cifrene med AI…</div>';
+        try{ const d = await AI.readBarcodeDigits(key,file,aiModel.get,aiModel.set); if(Barcode.validEAN(d)) code = d.length===12?'0'+d:d; }catch(e){}
+      }
+    }
+    if(code) return lookupBarcode(code);
+    toast('Kunne ikke læse stregkoden – prøv igen tættere på');
+    pageScan();
+  };
   $('#manualCode').addEventListener('keydown',e=>{ if(e.key==='Enter'){ e.preventDefault(); go(); }});
   try{
     stopScan();
@@ -569,7 +588,8 @@ async function pageScan(){
       const m=$('#camMsg'); if(m) m.remove();
       const t=$('#torch'); if(t && c.torch){ t.hidden=false; t.onclick=async()=>{ const on=await c.toggleTorch(); t.classList.toggle('on',on); }; }
       const h=$('#scanHint'); if(h) h.textContent = (c.zoomed?'Hold telefonen ca. 20–30 cm fra stregkoden.':'Hold telefonen ca. 15–20 cm fra stregkoden, så den er skarp.')
-        + (kind==='simple'?' (Simpel scanner – forbind til internettet én gang for den bedre scanner.)':'');
+        + (kind==='simple'?' ⚠️ Den gode scanner er ikke hentet endnu – åbn appen med internet. Brug billede-knappen så længe.':'');
+      const st=$('#scanEngine'); if(st) st.textContent = 'Scanner: '+({zxing:'ZXing',native:'iPhone',simple:'simpel'})[kind]+(c.camera?' · '+c.camera:'');
     });
     scanStop = ()=>ctl.stop();
   }catch(e){
