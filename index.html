@@ -82,7 +82,7 @@ h2{font-size:15px;color:var(--muted);font-weight:600;margin:22px 4px 8px;text-tr
 .overlay.open{display:block}
 .sheet{position:fixed;left:0;right:0;bottom:0;background:var(--card);border-radius:22px 22px 0 0;
   padding:10px 16px calc(16px + var(--safe-b));z-index:21;transform:translateY(105%);transition:transform .25s ease,visibility .25s;
-  max-height:92vh;overflow:auto;visibility:hidden}
+  max-height:92vh;min-height:70vh;overflow:auto;visibility:hidden}
 .sheet.open{transform:none;visibility:visible}
 .grip{width:40px;height:5px;border-radius:3px;background:var(--line);margin:0 auto 12px}
 .sheet h3{margin:0 0 12px;font-size:19px}
@@ -113,6 +113,26 @@ h2{font-size:15px;color:var(--muted);font-weight:600;margin:22px 4px 8px;text-tr
 .toast.show{transform:translate(-50%,0)}
 .small{font-size:12px;color:var(--muted);text-align:center;margin-top:20px}
 .empty{color:var(--muted);font-size:14px;padding:0 14px 12px}
+.chips{display:flex;gap:8px;margin:10px 0 4px;flex-wrap:wrap}
+.chip{padding:8px 12px;border-radius:999px;background:var(--card2);font-size:14px;color:var(--text);border:1px solid var(--line)}
+.chip.on{border-color:var(--accent);color:var(--accent)}
+.flist{margin-top:6px}
+.flist h4{margin:16px 4px 6px;font-size:13px;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
+.food{display:flex;justify-content:space-between;align-items:center;gap:10px;width:100%;text-align:left;padding:11px 4px;border-bottom:1px solid var(--line)}
+.food:active{background:var(--card2)}
+.food .n{font-size:15px}
+.food .m{font-size:12px;color:var(--muted);margin-top:2px}
+.food .src{font-size:10px;padding:2px 6px;border-radius:6px;background:var(--card2);color:var(--muted);white-space:nowrap}
+.back{color:var(--accent);font-size:15px;padding:4px 0;margin-bottom:6px}
+.preview{display:flex;justify-content:space-around;background:var(--card2);border-radius:14px;padding:12px;margin:12px 0;text-align:center}
+.preview b{display:block;font-size:20px}
+.preview span{font-size:12px;color:var(--muted)}
+.star{font-size:22px;color:var(--muted);padding:4px 8px}
+.star.on{color:#fbbf24}
+.rowflex{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.meal .mh .copy{color:var(--muted);font-size:13px;width:auto;height:auto;padding:6px 10px;border-radius:999px;background:var(--card2);margin-right:6px}
+.spin{color:var(--muted);font-size:14px;padding:12px 4px}
+.sub{color:var(--muted);font-size:14px;margin:-8px 0 12px}
 </style>
 </head>
 <body>
@@ -191,31 +211,13 @@ h2{font-size:15px;color:var(--muted);font-weight:600;margin:22px 4px 8px;text-tr
 <div class="overlay" id="overlay"></div>
 <div class="sheet" id="sheet" role="dialog" aria-modal="true">
   <div class="grip"></div>
-  <h3 id="sheetTitle">Tilføj</h3>
-  <div class="seg" id="mealSeg"></div>
-  <div class="field">
-    <label>Hurtig indtastning (fx “600 40p 50k 20f”)</label>
-    <input id="quick" placeholder="kcal og makroer" autocomplete="off" inputmode="text">
-  </div>
-  <div class="grid4">
-    <div><label>Kcal</label><input id="e_kcal" inputmode="numeric"></div>
-    <div><label>Protein</label><input id="e_p" inputmode="decimal"></div>
-    <div><label>Kulh.</label><input id="e_c" inputmode="decimal"></div>
-    <div><label>Fedt</label><input id="e_f" inputmode="decimal"></div>
-  </div>
-  <div class="hint" id="entryHint" style="margin-top:8px"></div>
-  <div class="field">
-    <label>Navn (valgfrit)</label>
-    <input id="e_name" placeholder="fx Frokost i kantinen" autocomplete="off">
-  </div>
-  <button class="btn" id="saveEntry">Gem</button>
-  <button class="btn danger" id="delEntry" hidden>Slet</button>
+  <div id="sheetBody"></div>
 </div>
 
 <div class="toast" id="toast"></div>
 
 <script>
-const VERSION = '1.0';
+const VERSION = '1.1';
 const MEALS = [
   {id:'breakfast', name:'Morgenmad'},
   {id:'lunch',     name:'Frokost'},
@@ -227,12 +229,13 @@ const DEFAULT_GOALS = {
   train:{kcal:2600,p:160,c:300,f:80},
   rest: {kcal:2300,p:160,c:230,f:75},
 };
+const STORES = ['entries','days','settings','foods'];
 
 /* ---------- database (IndexedDB) ---------- */
 let db;
 function openDB(){
   return new Promise((res,rej)=>{
-    const r = indexedDB.open('kost-traening',1);
+    const r = indexedDB.open('kost-traening',2);
     r.onupgradeneeded = ()=>{
       const d = r.result;
       if(!d.objectStoreNames.contains('entries')){
@@ -240,6 +243,7 @@ function openDB(){
       }
       if(!d.objectStoreNames.contains('days')) d.createObjectStore('days',{keyPath:'date'});
       if(!d.objectStoreNames.contains('settings')) d.createObjectStore('settings',{keyPath:'key'});
+      if(!d.objectStoreNames.contains('foods')) d.createObjectStore('foods',{keyPath:'id'});
     };
     r.onsuccess = ()=>res(r.result);
     r.onerror = ()=>rej(r.error);
@@ -262,17 +266,20 @@ const $ = s=>document.querySelector(s);
 const pad = n=>String(n).padStart(2,'0');
 const iso = d=>`${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
 const fromIso = s=>{const [y,m,d]=s.split('-').map(Number);return new Date(y,m-1,d);};
+const addDays = (s,n)=>{const d=fromIso(s);d.setDate(d.getDate()+n);return iso(d);};
 const num = v=>{if(v==null)return null;const s=String(v).trim().replace(',','.');if(s==='')return null;const n=parseFloat(s);return isFinite(n)?n:null;};
 const r0 = n=>Math.round(n||0);
 const r1 = n=>Math.round((n||0)*10)/10;
-const esc = s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const esc = s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const macroKcal = (p,c,f)=>(p||0)*4+(c||0)*4+(f||0)*9;
 const uid = ()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
 function toast(msg){const t=$('#toast');t.textContent=msg;t.classList.add('show');clearTimeout(toast._t);toast._t=setTimeout(()=>t.classList.remove('show'),1800);}
 function defaultMeal(){const h=new Date().getHours();if(h>=4&&h<10)return'breakfast';if(h<15&&h>=10)return'lunch';if(h>=17&&h<22)return'dinner';return'snack';}
+const forGrams = (food,g)=>{const k=(g||0)/100,x=food.per100;return {kcal:x.kcal*k,p:x.p*k,c:x.c*k,f:x.f*k};};
+const norm = s=>String(s||'').toLowerCase();
 
 /* ---------- tilstand ---------- */
-const state = {date: iso(new Date()), goals: DEFAULT_GOALS, trainDays:[0,2,4], goalTab:'train'};
+const state = {date: iso(new Date()), goals: DEFAULT_GOALS, trainDays:[0,2,4], goalTab:'train', frida:null};
 
 async function dayType(date){
   const d = await DB.get('days',date);
@@ -281,21 +288,93 @@ async function dayType(date){
   return state.trainDays.includes(wd)?'train':'rest';
 }
 
+/* ---------- madvarer ---------- */
+async function loadFrida(){
+  if(state.frida) return state.frida;
+  try{
+    const r = await fetch('frida.json');
+    if(!r.ok) throw 0;
+    const j = await r.json();
+    state.frida = j.foods.map(f=>Object.assign({source:'frida'},f));
+  }catch(e){ state.frida = []; }
+  return state.frida;
+}
+// Lokale madvarer (egne + brugte) har forrang over Frida-originalen med samme id
+async function foodPool(){
+  const [local,frida] = await Promise.all([DB.all('foods'),loadFrida()]);
+  const ids = new Set(local.map(f=>f.id));
+  return local.concat(frida.filter(f=>!ids.has(f.id)));
+}
+async function searchFoods(q){
+  const toks = norm(q).split(/\s+/).filter(Boolean);
+  if(!toks.length) return [];
+  const pool = await foodPool();
+  const out = [];
+  for(const f of pool){
+    const hay = norm(f.name+' '+(f.brand||''));
+    if(!toks.every(t=>hay.includes(t))) continue;
+    let sc = 0;
+    const n = norm(f.name);
+    if(n.startsWith(toks[0])) sc+=6;
+    if(new RegExp('(^|[\\s,(])'+toks[0].replace(/[.*+?^${}()|[\]\\]/g,'\\$&')).test(n)) sc+=3;
+    sc += Math.min(f.useCount||0,20)*0.5;
+    if(f.fav) sc+=4;
+    if(f.source==='custom') sc+=3;
+    sc -= n.length/40; // kortere navne først
+    out.push([sc,f]);
+  }
+  return out.sort((a,b)=>b[0]-a[0]).slice(0,50).map(x=>x[1]);
+}
+async function searchOFF(q){
+  const url = 'https://world.openfoodfacts.org/cgi/search.pl?search_simple=1&action=process&json=1&page_size=30'
+    + '&fields=code,product_name,product_name_da,brands,nutriments,serving_quantity'
+    + '&search_terms='+encodeURIComponent(q);
+  const r = await fetch(url);
+  if(!r.ok) throw new Error('http '+r.status);
+  const j = await r.json();
+  return (j.products||[]).map(p=>{
+    const n = p.nutriments||{};
+    let kcal = n['energy-kcal_100g'];
+    if(kcal==null && n['energy_100g']!=null) kcal = n['energy_100g']/4.184;
+    if(kcal==null) return null;
+    return {id:'off-'+p.code, source:'off',
+      name:(p.product_name_da||p.product_name||'').trim()||'Ukendt produkt',
+      brand:(p.brands||'').split(',')[0].trim(),
+      per100:{kcal:+kcal||0,p:+n.proteins_100g||0,c:+n.carbohydrates_100g||0,f:+n.fat_100g||0},
+      portions: p.serving_quantity? [{name:'1 portion',g:+p.serving_quantity}] : []};
+  }).filter(Boolean);
+}
+async function rememberFood(food,grams){
+  const cur = await DB.get('foods',food.id);
+  const f = Object.assign({},food,cur||{},{useCount:((cur&&cur.useCount)||0)+1,lastUsed:Date.now(),lastGrams:grams});
+  await DB.put('foods',f);
+}
+async function setFav(food,on){
+  const cur = await DB.get('foods',food.id);
+  await DB.put('foods',Object.assign({},food,cur||{},{fav:on}));
+  food.fav = on;
+}
+const SRC = {custom:'Egen',frida:'Frida',off:'Mærkevare'};
+function foodRow(f){
+  return `<button class="food" data-food="${esc(f.id)}">
+    <div><div class="n">${f.fav?'★ ':''}${esc(f.name)}</div>
+    <div class="m">${f.brand?esc(f.brand)+' · ':''}${r0(f.per100.kcal)} kcal · P ${r1(f.per100.p)} · K ${r1(f.per100.c)} · F ${r1(f.per100.f)} pr. 100 g</div></div>
+    <span class="src">${SRC[f.source]||''}</span></button>`;
+}
+
 /* ---------- dagbog ---------- */
 function dayLabel(date){
   const today = iso(new Date());
-  const y = new Date(); y.setDate(y.getDate()-1);
-  const t = new Date(); t.setDate(t.getDate()+1);
   if(date===today) return 'I dag';
-  if(date===iso(y)) return 'I går';
-  if(date===iso(t)) return 'I morgen';
+  if(date===addDays(today,-1)) return 'I går';
+  if(date===addDays(today,1)) return 'I morgen';
   return fromIso(date).toLocaleDateString('da-DK',{weekday:'long',day:'numeric',month:'short'})
     .replace(/^./,c=>c.toUpperCase());
 }
 
 async function renderDiary(){
   const date = state.date;
-  const [entries,type] = await Promise.all([DB.byDate(date),dayType(date)]);
+  const [entries,type,yest] = await Promise.all([DB.byDate(date),dayType(date),DB.byDate(addDays(date,-1))]);
   const goal = state.goals[type];
   $('#dayLabel').textContent = dayLabel(date);
   const dt = $('#dayType');
@@ -324,16 +403,26 @@ async function renderDiary(){
   $('#meals').innerHTML = MEALS.map(m=>{
     const list = entries.filter(e=>e.meal===m.id);
     const k = list.reduce((a,e)=>a+(e.kcal||0),0);
+    const canCopy = !list.length && yest.some(e=>e.meal===m.id);
     return `<div class="meal">
       <div class="mh"><div><b>${m.name}</b> <span>${list.length?r0(k)+' kcal':''}</span></div>
-        <button data-add="${m.id}" aria-label="Tilføj til ${m.name}">+</button></div>
+        <div>${canCopy?`<button class="copy" data-copy="${m.id}">Som i går</button>`:''}<button data-add="${m.id}" aria-label="Tilføj til ${m.name}">+</button></div></div>
       ${list.map(e=>`<button class="entry" data-id="${e.id}">
         <div><div class="n">${esc(e.name||'Hurtig tilføjelse')}</div>
-        <div class="m">P ${r1(e.p)} · K ${r1(e.c)} · F ${r1(e.f)}</div></div>
+        <div class="m">${e.grams?r0(e.grams)+' g · ':''}P ${r1(e.p)} · K ${r1(e.c)} · F ${r1(e.f)}</div></div>
         <div class="k">${r0(e.kcal)} kcal</div></button>`).join('')}
     </div>`;
   }).join('');
   renderBanners();
+}
+
+async function copyMeal(meal){
+  const src = (await DB.byDate(addDays(state.date,-1))).filter(e=>e.meal===meal);
+  const now = Date.now();
+  for(const [i,e] of src.entries()){
+    await DB.put('entries',Object.assign({},e,{id:uid(),date:state.date,createdAt:now+i,updatedAt:now}));
+  }
+  toast(`${src.length} kopieret fra i går`); renderDiary();
 }
 
 async function renderBanners(){
@@ -348,29 +437,123 @@ async function renderBanners(){
   const b=$('#bnBackup'); if(b) b.onclick=exportData;
 }
 
-/* ---------- tilføj / ret ---------- */
-let editing = null, sheetMeal = 'snack', lastAuto = false;
-function openSheet(entry, meal){
-  editing = entry||null;
-  sheetMeal = entry?entry.meal:(meal||defaultMeal());
-  $('#sheetTitle').textContent = entry?'Ret':'Tilføj';
-  $('#mealSeg').innerHTML = MEALS.map(m=>`<button data-m="${m.id}" class="${m.id===sheetMeal?'on':''}">${m.name}</button>`).join('');
-  $('#quick').value='';
-  $('#e_kcal').value = entry?r0(entry.kcal):'';
-  $('#e_p').value = entry&&entry.p?r1(entry.p):'';
-  $('#e_c').value = entry&&entry.c?r1(entry.c):'';
-  $('#e_f').value = entry&&entry.f?r1(entry.f):'';
-  $('#e_name').value = entry?(entry.name||''):'';
-  $('#delEntry').hidden = !entry;
-  lastAuto = false;
-  updateHint();
-  $('#overlay').classList.add('open');
-  $('#sheet').classList.add('open');
-  if(!entry) setTimeout(()=>$('#quick').focus(),260);
+/* ---------- ark: tilføj / ret ---------- */
+const sheet = {meal:'snack', editing:null, query:'', results:[], offResults:null, food:null};
+const body = ()=>$('#sheetBody');
+function openSheet(meal){
+  sheet.meal = meal||defaultMeal(); sheet.editing=null; sheet.query=''; sheet.offResults=null;
+  $('#overlay').classList.add('open'); $('#sheet').classList.add('open');
+  pageSearch();
 }
-function closeSheet(){ $('#overlay').classList.remove('open'); $('#sheet').classList.remove('open'); document.activeElement.blur(); }
+async function openEntry(entry){
+  sheet.meal = entry.meal; sheet.editing = entry;
+  $('#overlay').classList.add('open'); $('#sheet').classList.add('open');
+  if(entry.foodId){
+    const f = await DB.get('foods',entry.foodId) || (await loadFrida()).find(x=>x.id===entry.foodId);
+    if(f) return pageAmount(f);
+  }
+  pageQuick();
+}
+function closeSheet(){ $('#overlay').classList.remove('open'); $('#sheet').classList.remove('open'); if(document.activeElement) document.activeElement.blur(); }
+function mealSeg(){
+  return `<div class="seg" id="mealSeg">${MEALS.map(m=>`<button data-m="${m.id}" class="${m.id===sheet.meal?'on':''}">${m.name}</button>`).join('')}</div>`;
+}
 
-// "600 40p 50k 20f" / "40p 50k 20f" / "600"
+// Side 1: søg
+async function pageSearch(){
+  body().innerHTML = `<h3>Tilføj</h3>${mealSeg()}
+    <input id="fq" placeholder="Søg madvare, fx havregryn" autocomplete="off" value="${esc(sheet.query)}">
+    <div class="chips"><button class="chip" id="toQuick">⚡ Hurtig kcal</button><button class="chip" id="toNew">＋ Opret madvare</button></div>
+    <div class="flist" id="fres"></div>`;
+  const fq = $('#fq');
+  fq.addEventListener('input',()=>{ sheet.query=fq.value; sheet.offResults=null; clearTimeout(pageSearch._t); pageSearch._t=setTimeout(renderResults,120); });
+  fq.addEventListener('keydown',e=>{ if(e.key==='Enter'){ e.preventDefault(); fq.blur(); }});
+  $('#toQuick').onclick=()=>pageQuick();
+  $('#toNew').onclick=()=>pageNewFood(null,sheet.query);
+  await renderResults();
+  if(!sheet.query) setTimeout(()=>{ if($('#fq')) $('#fq').focus(); },260);
+}
+async function renderResults(){
+  const el = $('#fres'); if(!el) return;
+  const q = sheet.query.trim();
+  let html = '';
+  if(!q){
+    const local = await DB.all('foods');
+    const favs = local.filter(f=>f.fav).sort((a,b)=>norm(a.name).localeCompare(norm(b.name)));
+    const recent = local.filter(f=>f.lastUsed&&!f.fav).sort((a,b)=>b.lastUsed-a.lastUsed).slice(0,15);
+    sheet.results = favs.concat(recent);
+    if(favs.length) html += `<h4>Favoritter</h4>`+favs.map(foodRow).join('');
+    if(recent.length) html += `<h4>Senest brugt</h4>`+recent.map(foodRow).join('');
+    if(!html) html = `<div class="spin">Søg efter en madvare, eller brug ⚡ Hurtig kcal til bare at skrive tal.</div>`;
+  } else {
+    const res = await searchFoods(q);
+    sheet.results = res.slice();
+    html += res.length? res.map(foodRow).join('') : `<div class="spin">Ingen madvarer fundet${state.frida&&state.frida.length?'':' (fødevaredatabasen er ikke tilføjet endnu)'}.</div>`;
+    if(sheet.offResults===null){
+      html += `<div class="chips"><button class="chip" id="offBtn">🔎 Søg i mærkevarer (Open Food Facts)</button></div>`;
+    } else if(sheet.offResults==='loading'){
+      html += `<div class="spin">Søger i mærkevarer…</div>`;
+    } else if(sheet.offResults==='error'){
+      html += `<div class="spin">Kunne ikke søge i mærkevarer lige nu. Tjek internet og prøv igen.</div>`;
+    } else {
+      sheet.results.push(...sheet.offResults);
+      html += `<h4>Mærkevarer</h4>`+(sheet.offResults.length?sheet.offResults.map(foodRow).join(''):`<div class="spin">Ingen mærkevarer fundet.</div>`);
+    }
+  }
+  el.innerHTML = html;
+  const ob = $('#offBtn');
+  if(ob) ob.onclick = async()=>{
+    const q0 = sheet.query;
+    sheet.offResults='loading'; renderResults();
+    try{ const r = await searchOFF(q0); if(sheet.query===q0){ sheet.offResults=r; } }
+    catch(e){ if(sheet.query===q0) sheet.offResults='error'; }
+    renderResults();
+  };
+}
+
+// Side 2: mængde
+async function pageAmount(food){
+  sheet.food = food;
+  const cur = await DB.get('foods',food.id);
+  if(cur) food = sheet.food = Object.assign({},food,cur);
+  const e = sheet.editing && sheet.editing.foodId===food.id ? sheet.editing : null;
+  const g0 = e? e.grams : (food.lastGrams || (food.portions&&food.portions[0]&&food.portions[0].g) || 100);
+  const portions = [{name:'100 g',g:100}].concat(food.portions||[]);
+  body().innerHTML = `
+    ${e?'':'<button class="back" id="back">‹ Tilbage</button>'}
+    <div class="rowflex"><h3 style="margin:0">${esc(food.name)}</h3>
+      <button class="star ${food.fav?'on':''}" id="fav" aria-label="Favorit">${food.fav?'★':'☆'}</button></div>
+    <div class="sub" style="margin-top:4px">${food.brand?esc(food.brand)+' · ':''}${SRC[food.source]||''}${food.source==='custom'?' · <button class="back" id="editFood" style="font-size:14px">Rediger</button>':''}</div>
+    ${mealSeg()}
+    <div class="field"><label>Mængde i gram</label><input id="grams" inputmode="decimal" value="${r1(g0)}"></div>
+    <div class="chips">${portions.map(p=>`<button class="chip" data-g="${p.g}">${esc(p.name)}${p.name.endsWith(' g')?'':` (${r0(p.g)} g)`}</button>`).join('')}</div>
+    <div class="preview" id="pv"></div>
+    <button class="btn" id="saveFood">${e?'Gem':'Tilføj'}</button>
+    ${e?'<button class="btn danger" id="del">Slet</button>':''}`;
+  const upd = ()=>{
+    const m = forGrams(food,num($('#grams').value)||0);
+    $('#pv').innerHTML = `<div><b>${r0(m.kcal)}</b><span>kcal</span></div><div><b>${r1(m.p)}</b><span>protein</span></div><div><b>${r1(m.c)}</b><span>kulh.</span></div><div><b>${r1(m.f)}</b><span>fedt</span></div>`;
+  };
+  upd();
+  $('#grams').addEventListener('input',upd);
+  body().querySelectorAll('[data-g]').forEach(b=>b.onclick=()=>{$('#grams').value=b.dataset.g;upd();});
+  if($('#back')) $('#back').onclick=()=>pageSearch();
+  if($('#editFood')) $('#editFood').onclick=()=>pageNewFood(food);
+  $('#fav').onclick=async()=>{ await setFav(food,!food.fav); $('#fav').classList.toggle('on',food.fav); $('#fav').textContent=food.fav?'★':'☆'; toast(food.fav?'Tilføjet til favoritter':'Fjernet fra favoritter'); };
+  $('#saveFood').onclick=async()=>{
+    const g = num($('#grams').value);
+    if(!g||g<=0){ toast('Skriv en mængde'); return; }
+    const m = forGrams(food,g);
+    const entry = Object.assign(e||{id:uid(),date:state.date,createdAt:Date.now()},
+      {meal:sheet.meal,name:food.name,foodId:food.id,grams:g,kcal:m.kcal,p:m.p,c:m.c,f:m.f,updatedAt:Date.now()});
+    await DB.put('entries',entry);
+    await rememberFood(food,g);
+    closeSheet(); toast(e?'Rettet':'Tilføjet'); renderDiary();
+  };
+  if($('#del')) $('#del').onclick=deleteEntry;
+}
+
+// Side 3: hurtig kcal
 function parseQuick(s){
   const out = {};
   s = s.toLowerCase().replace(/,/g,'.');
@@ -385,32 +568,107 @@ function parseQuick(s){
   }
   return out;
 }
-function updateHint(){
-  const p=num($('#e_p').value),c=num($('#e_c').value),f=num($('#e_f').value),k=num($('#e_kcal').value);
-  const mk = macroKcal(p,c,f);
-  let h='';
-  if(p!=null||c!=null||f!=null){
-    if(k==null) h=`Makroerne svarer til ${r0(mk)} kcal – bruges hvis du ikke skriver kcal.`;
-    else if(Math.abs(mk-k)>Math.max(40,k*0.15)) h=`Bemærk: makroerne svarer til ${r0(mk)} kcal.`;
-  }
-  $('#entryHint').textContent=h;
-}
-async function saveEntry(){
-  const p=num($('#e_p').value),c=num($('#e_c').value),f=num($('#e_f').value);
-  let kcal=num($('#e_kcal').value);
-  if(kcal==null && (p!=null||c!=null||f!=null)) kcal=macroKcal(p,c,f);
-  if(kcal==null){ toast('Skriv kcal eller makroer'); return; }
-  const e = Object.assign(editing||{id:uid(),date:state.date,createdAt:Date.now()},{
-    meal:sheetMeal, name:$('#e_name').value.trim(), kcal, p:p||0, c:c||0, f:f||0, updatedAt:Date.now()
+function pageQuick(){
+  const e = sheet.editing && !sheet.editing.foodId ? sheet.editing : null;
+  body().innerHTML = `
+    ${e?'':'<button class="back" id="back">‹ Tilbage</button>'}
+    <h3>${e?'Ret':'Hurtig kcal'}</h3>${mealSeg()}
+    <div class="field"><label>Hurtig indtastning (fx “600 40p 50k 20f”)</label>
+      <input id="quick" placeholder="kcal og makroer" autocomplete="off"></div>
+    <div class="grid4">
+      <div><label>Kcal</label><input id="e_kcal" inputmode="numeric" value="${e?r0(e.kcal):''}"></div>
+      <div><label>Protein</label><input id="e_p" inputmode="decimal" value="${e&&e.p?r1(e.p):''}"></div>
+      <div><label>Kulh.</label><input id="e_c" inputmode="decimal" value="${e&&e.c?r1(e.c):''}"></div>
+      <div><label>Fedt</label><input id="e_f" inputmode="decimal" value="${e&&e.f?r1(e.f):''}"></div>
+    </div>
+    <div class="hint" id="entryHint" style="margin-top:8px"></div>
+    <div class="field"><label>Navn (valgfrit)</label>
+      <input id="e_name" placeholder="fx Frokost i kantinen" autocomplete="off" value="${e?esc(e.name||''):''}"></div>
+    <button class="btn" id="saveEntry">Gem</button>
+    ${e?'<button class="btn danger" id="del">Slet</button>':''}`;
+  const hint = ()=>{
+    const p=num($('#e_p').value),c=num($('#e_c').value),f=num($('#e_f').value),k=num($('#e_kcal').value);
+    const mk = macroKcal(p,c,f); let h='';
+    if(p!=null||c!=null||f!=null){
+      if(k==null) h=`Makroerne svarer til ${r0(mk)} kcal – bruges hvis du ikke skriver kcal.`;
+      else if(Math.abs(mk-k)>Math.max(40,k*0.15)) h=`Bemærk: makroerne svarer til ${r0(mk)} kcal.`;
+    }
+    $('#entryHint').textContent=h;
+  };
+  $('#quick').addEventListener('input',ev=>{
+    const q=parseQuick(ev.target.value);
+    $('#e_kcal').value=q.kcal??''; $('#e_p').value=q.p??''; $('#e_c').value=q.c??''; $('#e_f').value=q.f??''; hint();
   });
-  await DB.put('entries',e);
-  closeSheet(); toast(editing?'Rettet':'Tilføjet');
-  renderDiary();
+  ['#e_kcal','#e_p','#e_c','#e_f'].forEach(s=>$(s).addEventListener('input',hint));
+  hint();
+  if($('#back')) $('#back').onclick=()=>pageSearch();
+  $('#saveEntry').onclick=async()=>{
+    const p=num($('#e_p').value),c=num($('#e_c').value),f=num($('#e_f').value);
+    let kcal=num($('#e_kcal').value);
+    if(kcal==null && (p!=null||c!=null||f!=null)) kcal=macroKcal(p,c,f);
+    if(kcal==null){ toast('Skriv kcal eller makroer'); return; }
+    const entry = Object.assign(e||{id:uid(),date:state.date,createdAt:Date.now()},{
+      meal:sheet.meal, name:$('#e_name').value.trim(), kcal, p:p||0, c:c||0, f:f||0, updatedAt:Date.now()});
+    await DB.put('entries',entry);
+    closeSheet(); toast(e?'Rettet':'Tilføjet'); renderDiary();
+  };
+  if($('#del')) $('#del').onclick=deleteEntry;
+  if(!e) setTimeout(()=>{ if($('#quick')) $('#quick').focus(); },60);
 }
+
+// Side 4: opret / rediger egen madvare
+function pageNewFood(food,prefill){
+  const f = food||null;
+  const x = f?f.per100:{};
+  const por = f&&f.portions&&f.portions[0];
+  body().innerHTML = `
+    <button class="back" id="back">‹ Tilbage</button>
+    <h3>${f?'Rediger madvare':'Ny madvare'}</h3>
+    <div class="field"><label>Navn</label><input id="n_name" autocomplete="off" value="${esc(f?f.name:(prefill||''))}"></div>
+    <div class="field"><label>Mærke (valgfrit)</label><input id="n_brand" autocomplete="off" value="${esc(f&&f.brand||'')}"></div>
+    <label style="display:block;font-size:13px;color:var(--muted);margin:0 0 5px 4px">Pr. 100 g (står på varedeklarationen)</label>
+    <div class="grid4">
+      <div><label>Kcal</label><input id="n_kcal" inputmode="decimal" value="${f?r1(x.kcal):''}"></div>
+      <div><label>Protein</label><input id="n_p" inputmode="decimal" value="${f?r1(x.p):''}"></div>
+      <div><label>Kulh.</label><input id="n_c" inputmode="decimal" value="${f?r1(x.c):''}"></div>
+      <div><label>Fedt</label><input id="n_f" inputmode="decimal" value="${f?r1(x.f):''}"></div>
+    </div>
+    <div class="hint" id="nHint" style="margin-top:8px"></div>
+    <div class="grid4" style="grid-template-columns:2fr 1fr">
+      <div><label>Portion (valgfrit)</label><input id="n_pn" placeholder="fx 1 stk" autocomplete="off" value="${esc(por?por.name:'')}"></div>
+      <div><label>Gram</label><input id="n_pg" inputmode="decimal" value="${por?r1(por.g):''}"></div>
+    </div>
+    <button class="btn" id="saveNew" style="margin-top:14px">Gem madvare</button>
+    ${f?'<button class="btn danger" id="delFood">Slet madvare</button>':''}`;
+  const hint=()=>{const mk=macroKcal(num($('#n_p').value),num($('#n_c').value),num($('#n_f').value));
+    $('#nHint').textContent = num($('#n_kcal').value)==null && mk? `Kcal udregnes fra makroerne: ${r0(mk)} kcal.`:''; };
+  ['#n_kcal','#n_p','#n_c','#n_f'].forEach(s=>$(s).addEventListener('input',hint));
+  $('#back').onclick=()=> f? pageAmount(f) : pageSearch();
+  $('#saveNew').onclick=async()=>{
+    const name=$('#n_name').value.trim();
+    const p=num($('#n_p').value)||0,c=num($('#n_c').value)||0,fa=num($('#n_f').value)||0;
+    let kcal=num($('#n_kcal').value); if(kcal==null) kcal=macroKcal(p,c,fa);
+    if(!name){ toast('Giv madvaren et navn'); return; }
+    if(!kcal){ toast('Skriv kcal eller makroer'); return; }
+    const pn=$('#n_pn').value.trim(), pg=num($('#n_pg').value);
+    const nf = Object.assign({},f||{id:'c-'+uid(),source:'custom',createdAt:Date.now()},{
+      name, brand:$('#n_brand').value.trim(), per100:{kcal,p,c,f:fa},
+      portions: pg? [{name:pn||'1 portion',g:pg}] : []});
+    await DB.put('foods',nf);
+    toast(f?'Madvare opdateret':'Madvare oprettet');
+    pageAmount(nf);
+  };
+  if($('#delFood')) $('#delFood').onclick=async()=>{
+    if(!confirm(`Slet "${f.name}"? Registreringer i dagbogen bevares.`)) return;
+    await DB.del('foods',f.id); toast('Madvare slettet'); sheet.editing=null; pageSearch();
+  };
+  if(!f) setTimeout(()=>$('#n_name').focus(),60);
+}
+
 async function deleteEntry(){
-  if(!editing) return;
+  if(!sheet.editing) return;
   if(!confirm('Slet denne registrering?')) return;
-  await DB.del('entries',editing.id);
+  await DB.del('entries',sheet.editing.id);
   closeSheet(); toast('Slettet'); renderDiary();
 }
 
@@ -448,8 +706,8 @@ async function renderSettings(){
 
 /* ---------- backup ---------- */
 async function exportData(){
-  const data = {app:'kost-traening',version:1,exportedAt:new Date().toISOString(),
-    entries:await DB.all('entries'),days:await DB.all('days'),settings:await DB.all('settings')};
+  const data = {app:'kost-traening',version:2,exportedAt:new Date().toISOString()};
+  for(const s of STORES) data[s] = await DB.all(s);
   const name = `kost-backup-${iso(new Date())}.json`;
   const blob = new Blob([JSON.stringify(data)],{type:'application/json'});
   const file = new File([blob],name,{type:'application/json'});
@@ -469,8 +727,8 @@ async function importData(file){
     const data = JSON.parse(await file.text());
     if(data.app!=='kost-traening') throw new Error('forkert fil');
     if(!confirm(`Gendan backup fra ${new Date(data.exportedAt).toLocaleDateString('da-DK')}? Alt nuværende indhold bliver erstattet.`)) return;
-    const t = db.transaction(['entries','days','settings'],'readwrite');
-    for(const s of ['entries','days','settings']){
+    const t = db.transaction(STORES,'readwrite');
+    for(const s of STORES){
       const os=t.objectStore(s); os.clear(); (data[s]||[]).forEach(v=>os.put(v));
     }
     await new Promise((res,rej)=>{t.oncomplete=res;t.onerror=()=>rej(t.error);});
@@ -486,7 +744,7 @@ function show(v){
   if(v==='settings') renderSettings(); else renderDiary();
   window.scrollTo(0,0);
 }
-function shiftDay(n){ const d=fromIso(state.date); d.setDate(d.getDate()+n); state.date=iso(d); renderDiary(); }
+function shiftDay(n){ state.date=addDays(state.date,n); renderDiary(); }
 
 async function loadSettings(){
   const g = await DB.setting('goals',null);
@@ -511,9 +769,11 @@ async function init(){
   $('#fab').onclick=()=>openSheet(null);
   $('#overlay').onclick=closeSheet;
   document.addEventListener('click',async e=>{
-    const add=e.target.closest('[data-add]'); if(add){openSheet(null,add.dataset.add);return;}
-    const en=e.target.closest('.entry'); if(en){openSheet(await DB.get('entries',en.dataset.id));return;}
-    const m=e.target.closest('#mealSeg button'); if(m){sheetMeal=m.dataset.m;document.querySelectorAll('#mealSeg button').forEach(b=>b.classList.toggle('on',b===m));return;}
+    const cp=e.target.closest('[data-copy]'); if(cp){copyMeal(cp.dataset.copy);return;}
+    const add=e.target.closest('[data-add]'); if(add){openSheet(add.dataset.add);return;}
+    const en=e.target.closest('.entry'); if(en){openEntry(await DB.get('entries',en.dataset.id));return;}
+    const fd=e.target.closest('[data-food]'); if(fd){const f=sheet.results.find(x=>x.id===fd.dataset.food); if(f) pageAmount(f); return;}
+    const m=e.target.closest('#mealSeg button'); if(m){sheet.meal=m.dataset.m;document.querySelectorAll('#mealSeg button').forEach(b=>b.classList.toggle('on',b===m));return;}
     const tab=e.target.closest('.tabbar button'); if(tab){show(tab.dataset.v);return;}
     const go=e.target.closest('[data-go]'); if(go){show(go.dataset.go);return;}
     const gs=e.target.closest('#goalSeg button'); if(gs){state.goalTab=gs.dataset.t;fillGoalForm();return;}
@@ -523,30 +783,19 @@ async function init(){
       await DB.setSetting('trainDays',state.trainDays); renderWdays(); return;
     }
   });
-  $('#quick').addEventListener('input',e=>{
-    const q=parseQuick(e.target.value);
-    $('#e_kcal').value = q.kcal!=null?q.kcal:'';
-    $('#e_p').value = q.p!=null?q.p:'';
-    $('#e_c').value = q.c!=null?q.c:'';
-    $('#e_f').value = q.f!=null?q.f:'';
-    updateHint();
-  });
-  ['#e_kcal','#e_p','#e_c','#e_f'].forEach(s=>$(s).addEventListener('input',updateHint));
   ['#g_kcal','#g_p','#g_c','#g_f'].forEach(s=>$(s).addEventListener('input',goalHint));
-  $('#saveEntry').onclick=saveEntry;
-  $('#delEntry').onclick=deleteEntry;
   $('#saveGoals').onclick=saveGoals;
   $('#exportBtn').onclick=exportData;
   $('#importBtn').onclick=()=>$('#importFile').click();
   $('#importFile').onchange=e=>{const f=e.target.files[0]; if(f) importData(f); e.target.value='';};
   document.addEventListener('visibilitychange',()=>{ if(!document.hidden && $('#v-diary').classList.contains('active')) renderDiary(); });
 
-  // Bed om permanent lager, så iOS ikke rydder data
   if(navigator.storage && navigator.storage.persist){
     const p = await navigator.storage.persisted() || await navigator.storage.persist();
     $('#storageInfo').textContent = p?'Lager: permanent ✓':'Lager: standard (husk backup)';
   }
   if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(()=>{});
+  loadFrida();
   renderDiary();
 }
 init();
