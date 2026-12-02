@@ -133,6 +133,11 @@ h2{font-size:15px;color:var(--muted);font-weight:600;margin:22px 4px 8px;text-tr
 .meal .mh .copy{color:var(--muted);font-size:13px;width:auto;height:auto;padding:6px 10px;border-radius:999px;background:var(--card2);margin-right:6px}
 .spin{color:var(--muted);font-size:14px;padding:12px 4px}
 .sub{color:var(--muted);font-size:14px;margin:-8px 0 12px}
+.scanbox{position:relative;border-radius:16px;overflow:hidden;background:#000;height:46vh;margin:6px 0 12px}
+.scanbox video{width:100%;height:100%;object-fit:cover;display:block}
+.scanbox .guide{position:absolute;left:8%;right:8%;top:32%;bottom:32%;border:2px solid var(--accent);border-radius:12px;box-shadow:0 0 0 999px rgba(0,0,0,.35)}
+.scanbox .laser{position:absolute;left:10%;right:10%;top:50%;height:2px;background:#f87171;opacity:.8}
+.scanbox .msg{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;padding:20px;color:var(--muted);font-size:14px}
 </style>
 </head>
 <body>
@@ -216,8 +221,9 @@ h2{font-size:15px;color:var(--muted);font-weight:600;margin:22px 4px 8px;text-tr
 
 <div class="toast" id="toast"></div>
 
+<script src="barcode.js"></script>
 <script>
-const VERSION = '1.1';
+const VERSION = '1.2';
 const MEALS = [
   {id:'breakfast', name:'Morgenmad'},
   {id:'lunch',     name:'Frokost'},
@@ -339,17 +345,27 @@ async function searchOFF(q){
   const r = await fetch(url);
   if(!r.ok) throw new Error('http '+r.status);
   const j = await r.json();
-  return (j.products||[]).map(p=>{
-    const n = p.nutriments||{};
-    let kcal = n['energy-kcal_100g'];
-    if(kcal==null && n['energy_100g']!=null) kcal = n['energy_100g']/4.184;
-    if(kcal==null) return null;
-    return {id:'off-'+p.code, source:'off',
-      name:(p.product_name_da||p.product_name||'').trim()||'Ukendt produkt',
-      brand:(p.brands||'').split(',')[0].trim(),
-      per100:{kcal:+kcal||0,p:+n.proteins_100g||0,c:+n.carbohydrates_100g||0,f:+n.fat_100g||0},
-      portions: p.serving_quantity? [{name:'1 portion',g:+p.serving_quantity}] : []};
-  }).filter(Boolean);
+  return (j.products||[]).map(offToFood).filter(Boolean);
+}
+function offToFood(p,keepEmpty){
+  const n = p.nutriments||{};
+  let kcal = n['energy-kcal_100g'];
+  if(kcal==null && n['energy_100g']!=null) kcal = n['energy_100g']/4.184;
+  if(kcal==null && !keepEmpty) return null;
+  return {id:'off-'+p.code, source:'off', barcode:p.code,
+    name:(p.product_name_da||p.product_name||'').trim()||'Ukendt produkt',
+    brand:(p.brands||'').split(',')[0].trim(),
+    per100: kcal==null? null : {kcal:+kcal||0,p:+n.proteins_100g||0,c:+n.carbohydrates_100g||0,f:+n.fat_100g||0},
+    portions: p.serving_quantity? [{name:'1 portion',g:+p.serving_quantity}] : []};
+}
+async function lookupOFF(code){
+  const r = await fetch(`https://world.openfoodfacts.org/api/v2/product/${code}.json?fields=code,product_name,product_name_da,brands,nutriments,serving_quantity`);
+  if(r.status===404) return null;
+  if(!r.ok) throw new Error('http '+r.status);
+  const j = await r.json();
+  if(!j.product || j.status===0) return null;
+  j.product.code = j.product.code||code;
+  return offToFood(j.product,true);
 }
 async function rememberFood(food,grams){
   const cur = await DB.get('foods',food.id);
@@ -461,7 +477,7 @@ async function openEntry(entry){
   }
   pageQuick();
 }
-function closeSheet(){ $('#overlay').classList.remove('open'); $('#sheet').classList.remove('open'); if(document.activeElement) document.activeElement.blur(); }
+function closeSheet(){ stopScan(); $('#overlay').classList.remove('open'); $('#sheet').classList.remove('open'); if(document.activeElement) document.activeElement.blur(); }
 function mealSeg(){
   return `<div class="seg" id="mealSeg">${MEALS.map(m=>`<button data-m="${m.id}" class="${m.id===sheet.meal?'on':''}">${m.name}</button>`).join('')}</div>`;
 }
@@ -470,12 +486,13 @@ function mealSeg(){
 async function pageSearch(){
   body().innerHTML = `<h3>Tilføj</h3>${mealSeg()}
     <input id="fq" placeholder="Søg madvare, fx havregryn" autocomplete="off" value="${esc(sheet.query)}">
-    <div class="chips"><button class="chip" id="toQuick">⚡ Hurtig kcal</button><button class="chip" id="toNew">＋ Opret madvare</button></div>
+    <div class="chips"><button class="chip" id="toScan">📷 Scan</button><button class="chip" id="toQuick">⚡ Hurtig kcal</button><button class="chip" id="toNew">＋ Opret madvare</button></div>
     <div class="flist" id="fres"></div>`;
   const fq = $('#fq');
   fq.addEventListener('input',()=>{ sheet.query=fq.value; sheet.offResults=null; clearTimeout(pageSearch._t); pageSearch._t=setTimeout(renderResults,120); });
   fq.addEventListener('keydown',e=>{ if(e.key==='Enter'){ e.preventDefault(); fq.blur(); }});
   $('#toQuick').onclick=()=>pageQuick();
+  $('#toScan').onclick=()=>pageScan();
   $('#toNew').onclick=()=>pageNewFood(null,sheet.query);
   await renderResults();
   if(!sheet.query) setTimeout(()=>{ if($('#fq')) $('#fq').focus(); },260);
@@ -516,6 +533,45 @@ async function renderResults(){
     catch(e){ if(sheet.query===q0) sheet.offResults='error'; }
     renderResults();
   };
+}
+
+// Stregkode
+let scanStop=null;
+function stopScan(){ if(scanStop){ try{scanStop();}catch(e){} scanStop=null; } }
+async function pageScan(){
+  body().innerHTML = `<button class="back" id="back">‹ Tilbage</button>
+    <h3>Scan stregkode</h3>
+    <div class="scanbox"><video id="cam" playsinline muted></video><div class="guide"></div><div class="laser"></div>
+      <div class="msg" id="camMsg">Starter kamera…</div></div>
+    <div class="field"><label>Eller skriv stregkoden</label>
+      <div class="quick"><input id="manualCode" inputmode="numeric" placeholder="fx 5701234567890" autocomplete="off">
+      <button class="chip" id="manualGo">Søg</button></div></div>`;
+  $('#back').onclick=()=>{ stopScan(); pageSearch(); };
+  const go=()=>{ const c=$('#manualCode').value.replace(/\D/g,''); if(c.length<8){ toast('Skriv hele stregkoden'); return; } stopScan(); lookupBarcode(c); };
+  $('#manualGo').onclick=go;
+  $('#manualCode').addEventListener('keydown',e=>{ if(e.key==='Enter'){ e.preventDefault(); go(); }});
+  try{
+    stopScan();
+    scanStop = await Barcode.startScanner($('#cam'), code=>{ scanStop=null; lookupBarcode(code); });
+    const m=$('#camMsg'); if(m) m.remove();
+  }catch(e){
+    const m=$('#camMsg');
+    if(m) m.textContent = e && e.name==='NotAllowedError'
+      ? 'Kameraet er ikke tilladt. Tillad kamera for appen (Indstillinger → Safari → Kamera), eller skriv stregkoden nedenfor.'
+      : 'Kameraet kunne ikke startes. Skriv stregkoden nedenfor.';
+  }
+}
+async function lookupBarcode(code){
+  if(code.length===12) code='0'+code;
+  body().innerHTML = `<div class="spin">Slår ${esc(code)} op…</div>`;
+  const local = (await DB.all('foods')).find(f=>f.barcode===code || f.barcode==='0'+code || '0'+f.barcode===code);
+  if(local) return pageAmount(local);
+  let f=null, failed=false;
+  try{ f = await lookupOFF(code); }catch(e){ failed=true; }
+  if(f && f.per100){ return pageAmount(f); }
+  if(f){ toast('Varen mangler næringsindhold – udfyld det'); return pageNewFood(null,f.name,code,f.brand); }
+  toast(failed?'Ingen forbindelse – opret varen selv':'Varen findes ikke – opret den');
+  pageNewFood(null,'',code);
 }
 
 // Side 2: mængde
@@ -624,7 +680,7 @@ function pageQuick(){
 }
 
 // Side 4: opret / rediger egen madvare
-function pageNewFood(food,prefill){
+function pageNewFood(food,prefill,barcode,brand){
   const f = food||null;
   const x = f?f.per100:{};
   const por = f&&f.portions&&f.portions[0];
@@ -632,7 +688,8 @@ function pageNewFood(food,prefill){
     <button class="back" id="back">‹ Tilbage</button>
     <h3>${f?'Rediger madvare':'Ny madvare'}</h3>
     <div class="field"><label>Navn</label><input id="n_name" autocomplete="off" value="${esc(f?f.name:(prefill||''))}"></div>
-    <div class="field"><label>Mærke (valgfrit)</label><input id="n_brand" autocomplete="off" value="${esc(f&&f.brand||'')}"></div>
+    <div class="field"><label>Mærke (valgfrit)</label><input id="n_brand" autocomplete="off" value="${esc(f?(f.brand||''):(brand||''))}"></div>
+    <div class="field"><label>Stregkode (valgfrit)</label><input id="n_bc" inputmode="numeric" autocomplete="off" value="${esc(f?(f.barcode||''):(barcode||''))}"></div>
     <label style="display:block;font-size:13px;color:var(--muted);margin:0 0 5px 4px">Pr. 100 g (står på varedeklarationen)</label>
     <div class="grid4">
       <div><label>Kcal</label><input id="n_kcal" inputmode="decimal" value="${f?r1(x.kcal):''}"></div>
@@ -659,7 +716,7 @@ function pageNewFood(food,prefill){
     if(!kcal){ toast('Skriv kcal eller makroer'); return; }
     const pn=$('#n_pn').value.trim(), pg=num($('#n_pg').value);
     const nf = Object.assign({},f||{id:'c-'+uid(),source:'custom',createdAt:Date.now()},{
-      name, brand:$('#n_brand').value.trim(), per100:{kcal,p,c,f:fa},
+      name, brand:$('#n_brand').value.trim(), barcode:$('#n_bc').value.replace(/\D/g,'')||undefined, per100:{kcal,p,c,f:fa},
       portions: pg? [{name:pn||'1 portion',g:pg}] : []});
     await DB.put('foods',nf);
     toast(f?'Madvare opdateret':'Madvare oprettet');
@@ -669,7 +726,7 @@ function pageNewFood(food,prefill){
     if(!confirm(`Slet "${f.name}"? Registreringer i dagbogen bevares.`)) return;
     await DB.del('foods',f.id); toast('Madvare slettet'); sheet.editing=null; pageSearch();
   };
-  if(!f) setTimeout(()=>$('#n_name').focus(),60);
+  if(!f) setTimeout(()=>{ const el=$('#n_name'); if(el && !el.value) el.focus(); },60);
 }
 
 async function deleteEntry(){
