@@ -265,7 +265,7 @@ textarea.ta{width:100%;font:inherit;font-size:16px;color:var(--text);background:
   <h2>Ugebudget</h2>
   <div class="card">
     <button class="row" id="adaptToggle" style="border:0;padding:0">
-      <div style="padding-right:12px">Juster dagens mål efter resten af ugen<div class="hint" style="margin:4px 0 0">Spiser du over eller under, flyttes forskellen til ugens resterende dage. Protein holdes fast – kun kulhydrat og fedt justeres. Maks. ±25 % pr. dag.</div></div>
+      <div style="padding-right:12px">Juster dagens mål efter resten af ugen<div class="hint" style="margin:4px 0 0">Spiser du over eller under, flyttes forskellen til ugens resterende dage. Protein holdes fast – kun kulhydrat og fedt justeres.</div></div>
       <span class="switch" id="adaptSwitch"></span></button>
   </div>
 
@@ -314,7 +314,7 @@ textarea.ta{width:100%;font:inherit;font-size:16px;color:var(--text);background:
 <script src="ai.js?v=1.8"></script>
 <script src="charts.js?v=1.8"></script>
 <script>
-const VERSION = '1.10';
+const VERSION = '1.11';
 const MEALS = [
   {id:'breakfast', name:'Morgenmad'},
   {id:'lunch',     name:'Frokost'},
@@ -493,16 +493,18 @@ async function goalForDay(date){
   const eatenBefore = past.reduce((a,d)=>a+(tot[d]?tot[d].kcal:goals[d].kcal),0);
   const goalRest = rest.reduce((a,d)=>a+goals[d].kcal,0);
   // Fordel det resterende budget forholdsmæssigt, så træningsdage stadig får mest
-  let kcal = goalRest>0 ? base.kcal*(goalW-eatenBefore)/goalRest : base.kcal;
-  const lo=base.kcal*0.75, hi=base.kcal*1.25, clamped = kcal<lo||kcal>hi;
-  kcal = Math.min(hi, Math.max(lo, kcal));
+  // Det der mangler (eller er i overskud) fordeles præcist ligeligt på ugens resterende dage
+  let kcal = rest.length ? (goalW-eatenBefore)/rest.length : base.kcal;
+  const floor = base.p*4;                       // protein holdes fast, så målet kan ikke gå under proteinets kalorier
+  const clamped = kcal < floor; kcal = Math.max(floor, kcal);
+  const low = kcal < base.kcal*0.6;
   const delta = kcal-base.kcal;
   if(Math.abs(delta)<1) return {goal:base, base, type, adjusted:false};
   // Protein fast; forskellen fordeles på kulhydrat og fedt efter deres andel af kalorierne
   const ck=base.c*4, fk=base.f*9, share = (ck+fk)>0 ? ck/(ck+fk) : 0.5;
   let c = base.c + delta*share/4, f = base.f + delta*(1-share)/9;
   c=Math.max(0,c); f=Math.max(0,f);
-  return {goal:{kcal, p:base.p, c, f}, base, type, adjusted:true, clamped};
+  return {goal:{kcal, p:base.p, c, f}, base, type, adjusted:true, clamped, low};
 }
 
 /* ---------- dagbog ---------- */
@@ -530,7 +532,7 @@ async function renderDiary(){
   arc.style.strokeDashoffset = 351.86*(1-frac);
   arc.style.stroke = left<0?'var(--over)':'var(--accent)';
   $('#kcalLine').innerHTML = `${r0(tot.kcal)} spist af ${fmtK(goal.kcal)} kcal`
-    + (G.adjusted? `<br><span style="font-size:12px">Justeret efter ugen (fast mål ${fmtK(G.base.kcal)}${G.clamped?', begrænset til ±25 %':''})</span>`:'');
+    + (G.adjusted? `<br><span style="font-size:12px">Justeret efter ugen (fast mål ${fmtK(G.base.kcal)}${G.clamped?', kan ikke gå lavere – protein holdes fast':''})</span>${G.low&&!G.clamped?'<br><span style="font-size:12px;color:var(--c)">Meget lavt mål i dag – overskuddet kan også bare få lov at stå.</span>':''}`:'');
 
   const bars = [['Protein','p','--p'],['Kulhydrat','c','--c'],['Fedt','f','--f']];
   $('#macroBars').innerHTML = bars.map(([n,k,col])=>{
@@ -1068,9 +1070,11 @@ async function renderWeek(){
 
 /* ---------- profil ---------- */
 const MEAS = [
-  {k:'weight',n:'Vægt',u:'kg',d:1},{k:'fat',n:'Fedtprocent',u:'%',d:1},{k:'waist',n:'Talje',u:'cm',d:1},{k:'chest',n:'Bryst',u:'cm',d:1},
-  {k:'hips',n:'Hofte',u:'cm',d:1},{k:'arm',n:'Arm',u:'cm',d:1},{k:'thigh',n:'Lår',u:'cm',d:1},{k:'neck',n:'Hals',u:'cm',d:1}];
-state.range = 90; state.meas = 'waist';
+  {k:'weight',n:'Vægt',u:'kg',d:1},
+  {k:'shoulders',n:'Skuldre',u:'cm',d:1},{k:'waist',n:'Talje',u:'cm',d:1},{k:'hips',n:'Hofte',u:'cm',d:1},
+  {k:'armL',n:'Venstre arm',u:'cm',d:1},{k:'armR',n:'Højre arm',u:'cm',d:1},{k:'chest',n:'Bryst',u:'cm',d:1},
+  {k:'thigh',n:'Lår',u:'cm',d:1},{k:'calf',n:'Læg',u:'cm',d:1}];
+state.range = 90; state.meas = 'shoulders';
 async function renderProfile(){
   const body = (await DB.all('body')).sort((a,b)=>a.date<b.date?-1:1);
   const today=iso(new Date());
@@ -1104,7 +1108,7 @@ async function renderProfile(){
   const rows = [...body].reverse();
   $('#bodyList').innerHTML = rows.length? rows.slice(0,state.bodyAll?9999:15).map(b=>`<button class="row" data-body="${b.date}">
       <div>${fromIso(b.date).toLocaleDateString('da-DK',{day:'numeric',month:'short',year:'numeric'})}</div>
-      <div><span>${MEAS.filter(m=>b[m.k]!=null).map(m=>`${m.n.slice(0,5)} ${r1(b[m.k]).toLocaleString('da-DK')}`).slice(0,3).join(' · ')}</span> ›</div></button>`).join('')
+      <div><span>${MEAS.filter(m=>b[m.k]!=null).map(m=>`${m.n.replace('Venstre arm','V. arm').replace('Højre arm','H. arm')} ${r1(b[m.k]).toLocaleString('da-DK')}`).slice(0,3).join(' · ')}</span> ›</div></button>`).join('')
     + (rows.length>15&&!state.bodyAll?'<button class="row" id="bodyAll" style="justify-content:center;color:var(--accent)">Vis alle</button>':'')
     : '<div class="hint" style="padding:10px 0">Ingen målinger endnu.</div>';
   const ba=$('#bodyAll'); if(ba) ba.onclick=()=>{ state.bodyAll=true; renderProfile(); };
